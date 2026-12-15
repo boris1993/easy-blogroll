@@ -1,5 +1,11 @@
 # Open tasks
 
+## Admin redesign
+
+- [x] Record the [admin redesign decisions](ADMIN_REWRITE.md) for platform-managed passwords, trash retention and Webhook configuration.
+- [x] Define timestamps, search-dependent category counts and deployment feedback.
+- [ ] Verify representative desktop layouts against the prototype before rewriting the admin pages.
+
 ## Hosted deployment verification
 
 - [ ] Verify a hosted Vercel production release with platform credentials, including migrations and database access after suspension.
