@@ -21,17 +21,7 @@ function summary(row) {
 }
 
 export async function webhookSettings(ctx, method, endpoint, body) {
-  const { orm, schema: { settings, webhooks } } = ctx;
-  if (endpoint === '/webhooks/status') {
-    if (method === 'GET') {
-      const [row] = await orm.select({ webhooksEnabled: settings.webhooksEnabled }).from(settings).where(eq(settings.id, 1));
-      return Response.json(row);
-    }
-    if (method !== 'PATCH') throw notFound();
-    if (typeof body.webhooksEnabled !== 'boolean') throw invalidField('webhooksEnabled', 'INVALID_TYPE', 'Choose whether webhooks are enabled.');
-    await write(ctx, orm.update(settings).set({ webhooksEnabled: body.webhooksEnabled }).where(eq(settings.id, 1)));
-    return Response.json({ webhooksEnabled: body.webhooksEnabled });
-  }
+  const { orm, schema: { webhooks } } = ctx;
   if (endpoint === '/webhooks') {
     if (method === 'GET') return Response.json((await orm.select().from(webhooks).orderBy(webhooks.id)).map(summary));
     if (method !== 'POST') throw notFound();
@@ -56,10 +46,8 @@ export async function webhookSettings(ctx, method, endpoint, body) {
   return Response.json(summary(row));
 }
 
-export async function deploymentTargets({ orm, schema: { settings, webhooks } }, body) {
+export async function deploymentTargets({ orm, schema: { webhooks } }, body) {
   if (Object.keys(body).length) throw invalidField('body', 'INVALID_FORMAT', 'Send an empty object.');
-  const [row] = await orm.select({ enabled: settings.webhooksEnabled }).from(settings).where(eq(settings.id, 1));
-  if (!row.enabled) throw new HttpError(409, 'WEBHOOKS_DISABLED', 'Deployment webhooks are disabled.');
   const targets = await orm.select().from(webhooks).orderBy(webhooks.id);
   if (!targets.length) throw new HttpError(409, 'NO_WEBHOOKS', 'Add a deployment webhook first.');
   return targets;

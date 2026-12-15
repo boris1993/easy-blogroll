@@ -9,7 +9,7 @@ import { approvedSites } from './public-api/sites.js';
 export function bindApplication(database, env, dependencies = {}) {
   const { fetch = globalThis.fetch } = dependencies;
   const list = approvedSites(database, env);
-  const admin = adminRoutes(database, { ...dependencies, invalidateSites: list.invalidate });
+  const admin = adminRoutes(database, { ...dependencies, adminPassword: env.BLOGROLL_ADMIN_PASSWORD, invalidateSites: list.invalidate });
   return {
     database,
     async fetch(request) {

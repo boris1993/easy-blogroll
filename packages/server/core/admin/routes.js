@@ -1,7 +1,6 @@
 'use strict';
 
 import { and, eq, gt, lt, sql } from 'drizzle-orm';
-import { randomBytes } from 'node:crypto';
 import { noContent, HttpError, readJson, invalidField } from '../http.js';
 import { adminUnit, guard, locked, withAction, write } from './unit-of-work.js';
 import { webhookSettings, deploymentTargets, dispatch } from './webhooks.js';
@@ -10,14 +9,13 @@ import { importSites } from './site-import.js';
 import { accountSettings, passwordLogin } from './account.js';
 import { authenticatePasskey, passkeyOptions, passkeySettings } from './passkeys.js';
 import { totpSettings } from './totp.js';
-import { cookie, cookieToken, digest, hashPassword, invalidCredentials, notFound, opaque, textField, newPassword } from './security.js';
+import { cookie, cookieToken, tokenDigest, invalidCredentials, notFound, opaque } from './security.js';
 
 const ttl = 30 * 60 * 1000;
 const sessionCookie = 'blogroll_session';
-const pages = ['/admin', '/admin/login', '/admin/register', '/admin/settings'];
+const pages = ['/admin', '/admin/login', '/admin/settings'];
 const login = '/api/v1/login';
 const options = '/api/v1/login/passkey/options';
-const registration = '/api/v1/register';
 const logout = '/api/v1/logout';
 const adminPrefix = '/api/admin/v1';
 const redirect = location => new Response(null, { status: 302, headers: { location } });
@@ -38,13 +36,9 @@ async function authenticateSession(ctx, token, now, renew) {
   return true;
 }
 
-async function servePage(path, db, request, clock, readAsset) {
-  const session = cookieToken(request, sessionCookie);
+async function servePage(path, db, request, clock, readAsset, adminPassword) {
+  const session = cookieToken(request, sessionCookie, adminPassword);
   const destination = await adminUnit(db, async tx => {
-    const { orm, schema: { admins } } = tx;
-    const [admin] = await locked(tx, orm.select({ id: admins.id }).from(admins).where(eq(admins.id, 1)));
-    if (!admin) return path === '/admin/register' ? null : '/admin/register';
-    if (path === '/admin/register') return '/admin/login';
     const valid = await authenticateSession(tx, session, clock(), false);
     if (path === '/admin/login') return valid ? '/admin' : null;
     return valid ? null : '/admin/login';
@@ -55,7 +49,7 @@ async function servePage(path, db, request, clock, readAsset) {
   return page;
 }
 
-export function adminRoutes(database, { now: clock = Date.now, readAsset = async () => null, invalidateSites, fetch = globalThis.fetch } = {}) {
+export function adminRoutes(database, { adminPassword, now: clock = Date.now, readAsset = async () => null, invalidateSites, fetch = globalThis.fetch } = {}) {
   let attempts = 0;
   let reset = 0;
 
@@ -63,14 +57,17 @@ export function adminRoutes(database, { now: clock = Date.now, readAsset = async
     const method = request.method;
     if (method === 'GET' && path === '/') return redirect('/admin');
     const origin = new URL(request.url).origin;
-    if (method === 'GET' && pages.includes(path)) return servePage(path, database, request, clock, readAsset);
+    if ((pages.includes(path) || path.startsWith(adminPrefix + '/') || [login, options, logout].includes(path)) && !adminPassword) {
+      throw new HttpError(503, 'ADMIN_PASSWORD_NOT_CONFIGURED', 'Configure BLOGROLL_ADMIN_PASSWORD on the deployment platform.');
+    }
+    if (method === 'GET' && pages.includes(path)) return servePage(path, database, request, clock, readAsset, adminPassword);
     if (method === 'GET' && /^\/admin\/assets\/[a-zA-Z0-9_.-]+$/.test(path)) {
       const asset = await readAsset(path.slice('/admin/'.length));
       if (asset) return asset;
       throw notFound();
     }
     const protectedApi = path.startsWith(adminPrefix + '/');
-    if (!protectedApi && (method !== 'POST' || ![registration, login, options, logout].includes(path))) throw notFound();
+    if (!protectedApi && (method !== 'POST' || ![login, options, logout].includes(path))) throw notFound();
     if (method !== 'GET' && request.headers.get('origin') !== origin) {
       throw new HttpError(403, 'ORIGIN_DENIED', 'This request must originate from the admin portal.');
     }
@@ -82,9 +79,8 @@ export function adminRoutes(database, { now: clock = Date.now, readAsset = async
       }
       if (++attempts > 30) throw new HttpError(429, 'RATE_LIMITED', 'Try again later.');
     }
-    const session = cookieToken(request, sessionCookie);
-    // Finish reading network input before acquiring locks. Apply authentication and
-    // registration eligibility before exposing validation errors.
+    const session = cookieToken(request, sessionCookie, adminPassword);
+    // Read network input before acquiring locks, then authenticate before returning validation errors.
     let body;
     let inputError;
     const endpoint = path.slice(adminPrefix.length);
@@ -99,8 +95,8 @@ export function adminRoutes(database, { now: clock = Date.now, readAsset = async
     const isImport = protectedApi && method === 'POST' && endpoint === '/sites/import';
     const result = await adminUnit(database, async tx => {
       const { orm, schema: { admins, adminSessions, settings } } = tx;
-      // Registration and authenticated writes take installation and account locks in the same order.
-      if (!tx.batch && (path === registration || (protectedApi && method !== 'GET'))) {
+      // Authenticated writes take installation and account locks in the same order.
+      if (!tx.batch && protectedApi && method !== 'GET') {
         await orm.select({ id: settings.id }).from(settings).where(eq(settings.id, 1)).for('update');
       }
       // The installation has one admin. Lock this row first for every account operation,
@@ -110,17 +106,7 @@ export function adminRoutes(database, { now: clock = Date.now, readAsset = async
         ? sql`EXISTS (SELECT 1 FROM admins WHERE id = 1 AND webauthn_user_handle = ${sql.param(admin.webauthnUserHandle, admins.webauthnUserHandle)})`
         : sql`NOT EXISTS (SELECT 1 FROM admins WHERE id = 1)`);
       const now = clock();
-      const ctx = { ...tx, admin, now, session, request, origin };
-      if (path === registration) {
-        if (admin) throw notFound();
-        if (inputError) throw inputError;
-        const username = textField(body, 'username', 1, 64, true);
-        const password = newPassword(body, 'password');
-        await write(ctx, orm.insert(admins).values({
-          id: 1, username, passwordHash: await hashPassword(password), webauthnUserHandle: randomBytes(32),
-        }));
-        return Response.json({ username }, { status: 201 });
-      }
+      const ctx = { ...tx, adminPassword, admin, now, session, request, origin };
       if (path === logout) {
         if (session) await write(ctx, orm.delete(adminSessions).where(eq(adminSessions.tokenHash, session)));
         const response = noContent();
@@ -137,8 +123,8 @@ export function adminRoutes(database, { now: clock = Date.now, readAsset = async
         else if (body.method === 'passkey') cleared = await authenticatePasskey(ctx, body);
         else throw invalidField('method', 'INVALID_FORMAT', 'Select a sign-in method.');
         const token = opaque();
-        await write(ctx, orm.insert(adminSessions).values({ adminId: 1, tokenHash: digest(token), expiresAt: new Date(now + ttl) }));
-        const response = Response.json({ username: admin.username, recoveryCodeRotated });
+        await write(ctx, orm.insert(adminSessions).values({ adminId: 1, tokenHash: tokenDigest(token, adminPassword), expiresAt: new Date(now + ttl) }));
+        const response = Response.json({ recoveryCodeRotated });
         response.headers.append('set-cookie', cookie(sessionCookie, token, origin));
         if (cleared) response.headers.append('set-cookie', cleared);
         return response;
@@ -147,7 +133,7 @@ export function adminRoutes(database, { now: clock = Date.now, readAsset = async
         throw new HttpError(401, 'UNAUTHENTICATED', 'Sign in to continue.');
       }
       if (inputError) return inputError;
-      if (method === 'GET' && path === adminPrefix + '/session') return Response.json({ username: admin.username });
+      if (method === 'GET' && path === adminPrefix + '/session') return noContent();
       try {
         return await withAction(ctx, async action => {
           if (endpoint === '/webhooks/deploy' && method === 'POST') {

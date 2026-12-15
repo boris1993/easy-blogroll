@@ -47,7 +47,7 @@ export async function submit(request, db, env, fetch) {
   try {
     const { siteName, siteDescription, siteUrl, faviconUrl } = site;
     await db.withConnection(async ({ orm, schema: { sites } }) => {
-      const insert = orm.insert(sites).values({ siteName, siteDescription, siteUrl, faviconUrl });
+      const insert = orm.insert(sites).values({ createdAt: new Date(), siteName, siteDescription, siteUrl, faviconUrl });
       if (db.dialect !== 'd1') {
         await insert;
         return;

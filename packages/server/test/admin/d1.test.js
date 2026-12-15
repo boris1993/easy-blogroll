@@ -2,6 +2,8 @@
 
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { adminUnit } from '../../core/admin/unit-of-work.js';
+import { moderateSites } from '../../core/admin/moderation.js';
 import { URI } from 'otpauth';
 import { bindApplication } from '../../core/application.js';
 import { testAuthenticator } from '../../test-support/authenticator.js';
@@ -9,7 +11,7 @@ import { freshD1 } from '../../test-support/d1.js';
 
 const origin = 'https://blogroll.example';
 const admin = '/api/admin/v1';
-const credentials = { username: 'Owner', password: 'initial password' };
+const credentials = { password: 'initial password' };
 const cookieOf = response => response.headers.getSetCookie()[0]?.split(';')[0];
 
 test('D1 commits admin actions atomically and consumes each sign-in factor once across application instances', {
@@ -22,7 +24,7 @@ test('D1 commits admin actions atomically and consumes each sign-in factor once 
     deliveries.push(url);
     return new Response(null, { status: 202 });
   } };
-  const applications = [bindApplication(database, {}, options), bindApplication(database, {}, options)];
+  const applications = [bindApplication(database, { BLOGROLL_ADMIN_PASSWORD: credentials.password }, options), bindApplication(database, { BLOGROLL_ADMIN_PASSWORD: credentials.password }, options)];
   let sequence = 0;
   const request = (method, path, body, cookie) => applications[sequence++ % 2].fetch(new Request(origin + path, {
     method, headers: { origin, 'content-type': 'application/json', cookie: cookie ?? '' },
@@ -39,45 +41,46 @@ test('D1 commits admin actions atomically and consumes each sign-in factor once 
     assert.deepEqual(pair.map(r => r.status).toSorted(), expected);
     return pair.find(response => response.ok);
   }
-  await race(() => request('POST', '/api/v1/register', credentials), [201, 404]);
   const login = factor => request('POST', '/api/v1/login', { ...credentials, method: 'password', ...factor });
   const first = cookieOf(await login());
   const second = cookieOf(await login());
   assert.ok(first && second && first !== second);
   const action = (method, endpoint, body) => request(method, admin + endpoint, body, first);
-  assert.equal((await action('PATCH', '/settings/password', {
-    currentPassword: credentials.password, newPassword: 'replacement password',
-  })).status, 204);
-  assert.equal((await request('GET', admin + '/session', undefined, second)).status, 401);
-  const changed = { password: 'replacement password' };
+  const changedInstance = bindApplication(database, { BLOGROLL_ADMIN_PASSWORD: 'new platform password' }, options);
+  const stale = await changedInstance.fetch(new Request(origin + admin + '/session', { headers: { cookie: first } }));
+  assert.equal(stale.status, 401);
   const setup = await json(action('POST', '/totp/setup', {}));
   const otp = URI.parse(setup.otpauthUri);
   const code = () => otp.generate({ timestamp: now });
   const confirmed = await race(() => action('POST', '/totp/confirm', { flowId: setup.flowId, totpCode: code() }), [200, 409]);
   const { recoveryCode } = await confirmed.json();
-  const recovered = await race(() => login({ ...changed, recoveryCode }), [200, 401]);
+  const recovered = await race(() => login({ recoveryCode }), [200, 401]);
   assert.equal((await recovered.json()).recoveryCodeRotated, true);
   assert.notEqual((await json(action('GET', '/totp/recovery-code'))).recoveryCode, recoveryCode);
   now += 30000;
-  await race(() => login({ ...changed, totpCode: code() }), [200, 401]);
-  assert.equal((await action('POST', '/totp/disable', { totpCode: code() })).status, 400);
+  await race(() => login({ totpCode: code() }), [200, 401]);
+  assert.equal((await action('POST', '/totp/disable', { currentPassword: 'wrong' })).status, 401);
   now += 30000;
-  assert.equal((await action('POST', '/totp/disable', { totpCode: code() })).status, 204);
+  assert.equal((await action('POST', '/totp/disable', { currentPassword: credentials.password })).status, 204);
 
   const key = testAuthenticator(origin);
   const optionsToEnroll = await json(action('POST', '/passkeys/options', {}));
   const registered = await race(() => action('POST', '/passkeys', {
     name: 'Laptop', flowId: optionsToEnroll.flowId, credential: key.enroll(optionsToEnroll.publicKey),
   }), [201, 400]);
-  assert.deepEqual(await registered.json(), { id: 1, name: 'Laptop' });
+  assert.deepEqual(await registered.json(), { id: 1, registeredAt: new Date(now).toISOString(), name: 'Laptop' });
   const challenge = await request('POST', '/api/v1/login/passkey/options', {});
   const { flowId, publicKey } = await json(challenge);
   const assertion = { method: 'passkey', flowId, credential: key.authenticate(publicKey, optionsToEnroll.publicKey.user.id) };
+  const oldChallenge = await changedInstance.fetch(new Request(origin + '/api/v1/login', {
+    method: 'POST', headers: { origin, cookie: cookieOf(challenge), 'content-type': 'application/json' }, body: JSON.stringify(assertion),
+  }));
+  assert.equal(oldChallenge.status, 401);
   await race(() => request('POST', '/api/v1/login', assertion, cookieOf(challenge)), [200, 401]);
   assert.deepEqual(await database.query('SELECT sign_count FROM passkeys'), [{ sign_count: 1 }]);
   assert.deepEqual(await database.query('SELECT flow_id FROM auth_flows'), []);
-  assert.deepEqual(await json(action('PATCH', '/passkeys/1', { name: 'Personal laptop' })), { id: 1, name: 'Personal laptop' });
-  assert.deepEqual(await json(action('GET', '/passkeys')), [{ id: 1, name: 'Personal laptop' }]);
+  assert.deepEqual(await json(action('PATCH', '/passkeys/1', { name: 'Personal laptop' })), { id: 1, registeredAt: new Date(now).toISOString(), name: 'Personal laptop' });
+  assert.deepEqual(await json(action('GET', '/passkeys')), [{ id: 1, registeredAt: new Date(now).toISOString(), name: 'Personal laptop' }]);
   assert.equal((await action('DELETE', '/passkeys/1')).status, 204);
   assert.deepEqual(await json(action('GET', '/passkeys')), []);
 
@@ -102,7 +105,6 @@ test('D1 commits admin actions atomically and consumes each sign-in factor once 
   assert.deepEqual(await json(action('POST', '/webhooks', { name: 'Deploy', url: 'https://hooks.example/build' }), 201), {
     id: 1, name: 'Deploy', hostname: 'hooks.example',
   });
-  await json(action('PATCH', '/webhooks/status', { webhooksEnabled: true }));
   assert.deepEqual(await json(action('POST', '/webhooks/deploy', {})), { results: [{ id: 1, name: 'Deploy', ok: true, httpStatus: 202 }] });
   assert.deepEqual(deliveries, ['https://hooks.example/build']);
   assert.deepEqual(await json(action('PATCH', '/webhooks/1', { name: 'Build', url: 'https://deploy.example/new' })), {
@@ -117,4 +119,32 @@ test('D1 commits admin actions atomically and consumes each sign-in factor once 
   await database.query('DELETE FROM admins');
   assert.equal((await action('GET', '/session')).status, 401);
   assert.deepEqual(await database.query('SELECT admin_id FROM admin_sessions'), []);
+});
+
+test('D1 purge rejects the whole batch when a site is restored before commit', {
+  skip: !process.env.TEST_WRANGLER,
+}, async t => {
+  const { database } = await freshD1(t);
+  await database.query(`INSERT INTO sites (site_name, site_description, site_url, favicon_url, deleted_at)
+    VALUES ('A', '', '/a', '', 1), ('B', '', '/b', '', 1)`);
+  let restore = true;
+  const racing = {
+    ...database,
+    withConnection: work => database.withConnection(connection => {
+      const orm = Object.create(connection.orm);
+      orm.batch = async queries => {
+        if (restore) {
+          restore = false;
+          await database.query('UPDATE sites SET deleted_at = NULL WHERE id = 1');
+        }
+        return connection.orm.batch(queries);
+      };
+      return work({ ...connection, orm });
+    }),
+  };
+  const purge = ids => adminUnit(racing, ctx => moderateSites(ctx, { action: 'purge', ids }));
+  await assert.rejects(purge([1, 2]), { status: 409, code: 'SITE_NOT_DELETED' });
+  assert.deepEqual(await database.query('SELECT id FROM sites ORDER BY id'), [{ id: 1 }, { id: 2 }]);
+  assert.deepEqual(await purge([2]), { changedCount: 1, approvedListChanged: false });
+  assert.deepEqual(await database.query('SELECT sites_revision FROM settings'), [{ sites_revision: 0 }]);
 });

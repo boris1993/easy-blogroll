@@ -1,7 +1,7 @@
 'use strict';
 
 import { and, eq } from 'drizzle-orm';
-import { noContent, HttpError, invalidField } from '../http.js';
+import { noContent, HttpError } from '../http.js';
 import { write } from './unit-of-work.js';
 import { boundFlow, newFlow } from './flows.js';
 import { equal, invalidCredentials, notFound, newAuthenticator, encryptSecret, verifyStep, recovery } from './security.js';
@@ -41,7 +41,7 @@ export async function verifySecondFactor(ctx, body) {
 }
 
 export async function totpSettings(ctx, route, body) {
-  const { orm, schema: { adminTotp }, admin, session, now } = ctx;
+  const { orm, schema: { adminTotp }, session, now } = ctx;
   if (route === 'GET /totp') {
     const [row] = await orm.select({ id: adminTotp.adminId }).from(adminTotp).where(eq(adminTotp.adminId, 1));
     return Response.json({ totpEnabled: Boolean(row) });
@@ -49,7 +49,7 @@ export async function totpSettings(ctx, route, body) {
   const [totp] = await orm.select().from(adminTotp).where(eq(adminTotp.adminId, 1));
   if (route === 'POST /totp/setup') {
     if (totp) throw alreadyEnabled();
-    const otp = newAuthenticator(admin.username);
+    const otp = newAuthenticator(new URL(ctx.origin).hostname);
     const flowId = await newFlow(ctx, 'totp_setup', session, null, null, encryptSecret(otp.secret.base32, await totpKey(ctx)), now);
     return Response.json({ flowId, otpauthUri: otp.toString() });
   }
@@ -65,10 +65,12 @@ export async function totpSettings(ctx, route, body) {
     await clearPendingTotp(ctx);
     return Response.json({ recoveryCode });
   }
+  if (['POST /totp/disable', 'POST /totp/recovery-code'].includes(route)
+    && (typeof body.currentPassword !== 'string' || !equal(body.currentPassword, ctx.adminPassword))) {
+    throw new HttpError(401, 'INVALID_CREDENTIALS', 'Incorrect current password.', 'currentPassword');
+  }
   if (route === 'POST /totp/disable') {
     if (!totp) throw totpDisabled();
-    if (body?.totpCode === undefined) throw invalidField('totpCode', 'REQUIRED', 'Enter your current verification code.');
-    if (verifyStep(totp.secretEncrypted, body.totpCode, now, Number(totp.lastUsedStep), await totpKey(ctx)) === null) throw invalidTotp();
     await write(ctx, orm.delete(adminTotp).where(eq(adminTotp.adminId, 1)));
     await clearPendingTotp(ctx);
     return noContent();

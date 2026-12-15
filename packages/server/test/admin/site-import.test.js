@@ -9,7 +9,7 @@ import { importSites } from '../../core/admin/site-import.js';
 import { freshDatabase } from '../../test-support/database.js';
 import { freshD1 } from '../../test-support/d1.js';
 
-const env = { TURNSTILE_SECRET_KEY: 'test' };
+const env = { BLOGROLL_ADMIN_PASSWORD: 'password', TURNSTILE_SECRET_KEY: 'test' };
 const dependencies = { fetch: async () => Response.json({ success: true, action: 'blogroll_submit' }) };
 const grid = paths => ({
   source: ['{% linkgrid %}', ...paths.map(path =>
@@ -17,7 +17,7 @@ const grid = paths => ({
 });
 
 async function verifyImport(database, clients) {
-  const credentials = { username: 'Owner', password: 'password' };
+  const credentials = { password: 'password' };
   const send = (client, path, body, headers) => client.fetch(new Request(client.origin + path, {
     method: body === undefined ? 'GET' : 'POST',
     headers: { origin: client.origin, 'content-type': 'application/json', ...headers },
@@ -26,7 +26,6 @@ async function verifyImport(database, clients) {
   const owner = clients[0];
   const endpoint = '/api/admin/v1/sites/import';
   const [{ secret }] = await database.query('SELECT build_secret AS secret FROM installation_secrets');
-  assert.equal((await send(owner, '/api/v1/register', credentials)).status, 201);
   const login = await send(owner, '/api/v1/login', { ...credentials, method: 'password' });
   assert.equal(login.status, 200);
   const cookie = login.headers.get('set-cookie').split(';')[0];
@@ -42,12 +41,21 @@ async function verifyImport(database, clients) {
   assert.equal((await send(owner, endpoint, {}, { cookie, origin: 'https://elsewhere.example' })).status, 403);
   assert.equal((await send(owner, endpoint, { source: 'not a linkgrid' }, { cookie })).status, 400);
   for (const client of clients) assert.deepEqual(await published(client), []);
+  const importedSite = async () => {
+    const response = await send(owner, '/api/admin/v1/sites?q=Case12&status=approved', undefined, { cookie });
+    const { items, counts } = await response.json();
+    assert.deepEqual(counts, { all: 1, approved: 1, pending: 0, deleted: 0 });
+    return items[0];
+  };
   const paths = Array.from({ length: 25 }, (_, index) => 'Case' + index);
   const response = await post(paths);
   assert.equal(response.status, 201);
   assert.deepEqual(await response.json(), { changedCount: paths.length, approvedListChanged: true, skipped: [] });
   for (const client of clients) assert.deepEqual(await published(client), paths);
   assert.equal(await revision(), 1);
+
+  const { createdAt } = await importedSite();
+  assert.equal(new Date(createdAt).toISOString(), createdAt);
 
   await database.withConnection(async ({ orm, schema: { sites } }) => {
     const existing = { siteName: 'Existing', siteDescription: 'Description', faviconUrl: 'https://example.org/icon' };
@@ -65,6 +73,8 @@ async function verifyImport(database, clients) {
   assert.equal(all.status, 200);
   assert.deepEqual(await all.json(), { changedCount: 0, approvedListChanged: false, skipped: skipped(['pending', 'trash', 'fresh']) });
   assert.equal(await revision(), 2);
+  await post(['Case12']);
+  assert.equal((await importedSite()).createdAt, createdAt);
   const invalid = await send(owner, endpoint, { source: '{% lg %}\nName | /valid\nBad |\n{% endlg %}' }, { cookie });
   assert.equal(invalid.status, 400);
   assert.deepEqual((await invalid.json()).error, { code: 'REQUIRED', field: 'siteUrl', line: 3, message: 'This field is required.' });
@@ -162,7 +172,7 @@ test('D1 rechecks which exact URLs exist when a concurrent change preserves the 
       return work({ ...connection, orm });
     }),
   };
-  const result = await adminUnit(racing, ctx => importSites(ctx, {
+  const result = await adminUnit(racing, ctx => importSites({ ...ctx, now: Date.now() }, {
     source: '{% lg %}\nFirst | /A\nSecond | /B\nThird | /A\n{% endlg %}',
   }));
   assert.equal(batches, 2);

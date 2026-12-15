@@ -87,6 +87,7 @@ for (const type of ['MYSQL', 'PG']) {
     skip: !source && `set TEST_${type}_URL`,
   }, async t => {
     const { env } = await freshDatabase(t, source);
+    env.BLOGROLL_ADMIN_PASSWORD = 'test password';
     const database = openDatabase(databaseConfig(env));
     let app;
     try {
@@ -111,7 +112,7 @@ for (const type of ['MYSQL', 'PG']) {
       }
       const first = await handle(call('/admin'));
       assert.equal(first.status, 302);
-      assert.equal(first.headers.get('location'), '/admin/register');
+      assert.equal(first.headers.get('location'), '/admin/login');
     } finally {
       await app?.close();
       await database.close();

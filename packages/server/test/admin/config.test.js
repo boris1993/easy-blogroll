@@ -17,7 +17,7 @@ test('WebAuthn requires a hostname and admin mutations require the actual secure
     const request = new Request(origin + '/api/v1/login', { method: 'POST', headers: {
       origin: header, 'x-forwarded-host': 'spoof.example', 'x-forwarded-proto': 'https',
     } });
-    const app = bindApplication({}, { NODE_ENV: 'production' });
+    const app = bindApplication({}, { NODE_ENV: 'production', BLOGROLL_ADMIN_PASSWORD: 'test password' });
     assert.equal((await app.fetch(request)).status, 403);
     if (origin.startsWith('http:')) {
       for (const path of ['/', '/admin', '/api/v1/sites']) assert.equal((await app.fetch(new Request(origin + path))).status, 403);
@@ -44,4 +44,14 @@ test('Node takes forwarded protocol only from its configured immediate peer', ()
   assert.equal(parse(request('192.0.2.2', { headersDistinct: { host: ['one', 'two'] } })), null);
   assert.equal(parse(request('192.0.2.2', { headers: { host: 'site.example', 'x-forwarded-proto': 'https,http' } })), null);
   assert.throws(() => nodeRequestURL({ TRUSTED_PROXY_IPS: '*' }), /TRUSTED_PROXY_IPS/);
+});
+
+test('missing platform password blocks admin pages and sign-in before database access', async () => {
+  const app = bindApplication({}, {});
+  for (const [method, path] of [['GET', '/admin/login'], ['POST', '/api/v1/login'], ['GET', '/api/admin/v1/session']]) {
+    const response = await app.fetch(new Request('https://owner.example' + path, { method }));
+    assert.equal(response.status, 503);
+    assert.equal((await response.json()).error.code, 'ADMIN_PASSWORD_NOT_CONFIGURED');
+    assert.equal(response.headers.get('set-cookie'), null);
+  }
 });

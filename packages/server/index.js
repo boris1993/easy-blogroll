@@ -3,6 +3,7 @@
 import { createServer } from 'node:http';
 import { BlockList, isIP } from 'node:net';
 import { Readable } from 'node:stream';
+import { readFile } from 'node:fs/promises';
 import { once } from 'node:events';
 import { errorResponse, HttpError, validateTransport } from './core/http.js';
 import { createAssetReader } from './assets.js';
@@ -41,6 +42,10 @@ export function nodeRequestURL(env) {
 }
 
 export async function startServer(env = process.env, dependencies) {
+  if (env.BLOGROLL_ADMIN_PASSWORD_FILE) {
+    const password = await readFile(env.BLOGROLL_ADMIN_PASSWORD_FILE, 'utf8');
+    env = { ...env, BLOGROLL_ADMIN_PASSWORD: password.replace(/\r?\n$/, '') };
+  }
   const requestURL = nodeRequestURL(env);
   if (env.BLOGROLL_AUTO_MIGRATE !== 'false') await migrateDatabase(env);
   const app = await createApplication(env, { readAsset, ...dependencies });

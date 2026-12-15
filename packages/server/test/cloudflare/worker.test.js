@@ -13,7 +13,7 @@ async function startWorker(t, state) {
   const child = spawn(process.env.TEST_WRANGLER, [
     'dev', '--config', wranglerConfig,
     '--local', '--ip', '127.0.0.1', '--port', '0', '--inspector-port', '0', '--test-scheduled',
-    '--persist-to', state,
+    '--var', 'BLOGROLL_ADMIN_PASSWORD:Worker password', '--persist-to', state,
   ], {
     env: wranglerEnv,
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -60,8 +60,8 @@ test('Worker with local D1 waits for migration, serves portal assets, imports li
   assert.deepEqual(ready.map(response => response.headers.get('location')), Array(4).fill('/admin'));
   const first = await request('/admin', { redirect: 'manual' });
   assert.equal(first.status, 302, await first.text());
-  assert.equal(first.headers.get('location'), '/admin/register');
-  const page = await request('/admin/register');
+  assert.equal(first.headers.get('location'), '/admin/login');
+  const page = await request('/admin/login');
   const html = await page.text();
   const asset = html.match(/src="(\/admin\/assets\/[^"]+\.js)"/)[1];
   assert.equal((await request(asset)).status, 200);
@@ -72,12 +72,10 @@ test('Worker with local D1 waits for migration, serves portal assets, imports li
   assert.match(await icon.text(), /<svg\b/);
   assert.equal((await request('/index.html')).status, 404);
 
-  const credentials = { username: 'Owner', password: 'Worker password' };
+  const credentials = { password: 'Worker password' };
   const post = (path, body, headers = {}) => request(path, {
     method: 'POST', headers: { origin: base, 'content-type': 'application/json', ...headers }, body: JSON.stringify(body),
   });
-  const registration = await post('/api/v1/register', credentials);
-  assert.equal(registration.status, 201, await registration.text());
   const login = await post('/api/v1/login', { method: 'password', ...credentials });
   assert.equal(login.status, 200, await login.text());
   const cookie = login.headers.get('set-cookie').split(';')[0];
@@ -93,7 +91,7 @@ test('Worker with local D1 waits for migration, serves portal assets, imports li
 test('D1 submission preserves URL case and a warmed instance rejects a reset build key', { skip }, async t => {
   const { database, binding } = await freshD1(t);
   await Promise.all([database, openD1Database(binding)].map(assertD1Ready));
-  const env = { TURNSTILE_SECRET_KEY: 'test' };
+  const env = { BLOGROLL_ADMIN_PASSWORD: 'test password', TURNSTILE_SECRET_KEY: 'test' };
   const siteverify = async () => Response.json({ success: true, action: 'blogroll_submit' });
   const app = bindApplication(database, env, { fetch: siteverify });
   const second = bindApplication(openD1Database(binding), env);
@@ -103,8 +101,7 @@ test('D1 submission preserves URL case and a warmed instance rejects a reset bui
     headers: { origin, 'content-type': 'application/json', ...headers },
     body: body === undefined ? undefined : JSON.stringify(body),
   }));
-  const credentials = { username: 'Owner', password: 'test password' };
-  assert.equal((await request('POST', '/api/v1/register', credentials)).status, 201);
+  const credentials = { password: 'test password' };
   const login = await request('POST', '/api/v1/login', { method: 'password', ...credentials });
   assert.equal(login.status, 200);
   assert.match(login.headers.get('set-cookie'), /Secure/);
@@ -138,5 +135,5 @@ test('D1 submission preserves URL case and a warmed instance rejects a reset bui
 
   await database.query('UPDATE sites SET deleted_at = ? WHERE id = ?', [Date.now() - 31 * 86400000, id]);
   await app.maintain();
-  assert.deepEqual(await database.query('SELECT id FROM sites WHERE id = ?', [id]), []);
+  assert.deepEqual(await database.query('SELECT id FROM sites WHERE id = ?', [id]), [{ id }]);
 });

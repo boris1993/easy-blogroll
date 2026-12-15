@@ -1,7 +1,6 @@
 'use strict';
 
-import { createHash, randomBytes, timingSafeEqual, createCipheriv, createDecipheriv } from 'node:crypto';
-import { argon2idAsync } from '@noble/hashes/argon2.js';
+import { createHmac, createHash, randomBytes, timingSafeEqual, createCipheriv, createDecipheriv } from 'node:crypto';
 import { Secret, TOTP } from 'otpauth';
 import { HttpError, invalidField, requiredText } from '../http.js';
 
@@ -23,32 +22,11 @@ export function textField(body, name, min, max, trim = false) {
   return result;
 }
 
-export function newPassword(body, name) {
-  const value = textField(body, name, 6, 128);
-  if (/[\r\n]/.test(value)) throw invalidField(name, 'LINE_BREAK', 'Enter your password on a single line.');
-  return value;
-}
-
 export function decodeId(value, length = 32) {
   if (typeof value !== 'string' || !/^[A-Za-z0-9_-]+$/.test(value)) return null;
   const bytes = Buffer.from(value, 'base64url');
   if (bytes.toString('base64url') !== value || (length && bytes.length !== length)) return null;
   return bytes;
-}
-
-const phcPrefix = '$argon2id$v=19$m=19456,t=2,p=1$';
-const rawHash = (password, salt) => argon2idAsync(Buffer.from(password), salt, { m: 19456, t: 2, p: 1, dkLen: 32 });
-const base64 = bytes => Buffer.from(bytes).toString('base64').replace(/=+$/, '');
-
-export async function hashPassword(password) {
-  const salt = randomBytes(16);
-  return phcPrefix + base64(salt) + '$' + base64(await rawHash(password, salt));
-}
-
-export async function verifyPassword(password, encoded) {
-  if (typeof password !== 'string' || !password.isWellFormed() || [...password].length > 128 || !encoded.startsWith(phcPrefix)) return false;
-  const [salt, hash] = encoded.slice(phcPrefix.length).split('$').map(part => Buffer.from(part, 'base64'));
-  return salt.length === 16 && hash?.length === 32 && timingSafeEqual(await rawHash(password, salt), hash);
 }
 
 export function encryptSecret(secret, key) {
@@ -77,11 +55,13 @@ export function verifyStep(ciphertext, token, now, last, key) {
   return delta !== null && step > last ? step : null;
 }
 
-export function cookieToken(request, name) {
+export const tokenDigest = (token, password) => createHmac('sha256', password).update(token).digest();
+
+export function cookieToken(request, name, password) {
   const values = (request.headers.get('cookie') ?? '').split(';').map(item => item.trim()).filter(item => item.startsWith(name + '='));
   if (values.length !== 1) return null;
   const token = values[0].slice(name.length + 1);
-  return decodeId(token) ? digest(token) : null;
+  return decodeId(token) ? tokenDigest(token, password) : null;
 }
 
 export function cookie(name, value, origin, maxAge) {

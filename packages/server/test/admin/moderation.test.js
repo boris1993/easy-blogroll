@@ -5,13 +5,13 @@ import test from 'node:test';
 import { randomBytes } from 'node:crypto';
 import { startServer } from '../../index.js';
 import { freshDatabase } from '../../test-support/database.js';
-import { digest } from '../../core/admin/security.js';
-import { trashCutoff } from '../../core/maintenance.js';
+import { tokenDigest } from '../../core/admin/security.js';
 
 for (const type of ['MYSQL', 'PG']) {
   const source = process.env[`TEST_${type}_URL`];
-  test(`${type} paginates, moderates and expires sites without publishing stale or partial changes`, { skip: !source }, async t => {
+  test(`${type} paginates, moderates and purges trashed sites without publishing stale or partial changes`, { skip: !source }, async t => {
     const { env } = await freshDatabase(t, source);
+    env.BLOGROLL_ADMIN_PASSWORD = 'test password';
     const now = Date.now();
     const options = { now: () => now };
     const service = await startServer(env, options);
@@ -44,8 +44,7 @@ for (const type of ['MYSQL', 'PG']) {
     }
     let peer;
     try {
-      await db.query("INSERT INTO admins (id, username, password_hash, webauthn_user_handle) VALUES (1, 'owner', 'unused', ?)", [randomBytes(32)]);
-      await db.query('INSERT INTO admin_sessions (token_hash, admin_id, expires_at) VALUES (?, 1, ?)', [digest(token), new Date(now + 10000)]);
+      await db.query('INSERT INTO admin_sessions (token_hash, admin_id, expires_at) VALUES (?, 1, ?)', [tokenDigest(token, env.BLOGROLL_ADMIN_PASSWORD), new Date(now + 10000)]);
       const save = (name, description, path, approved, deleted) => db.query(`INSERT INTO sites
         (site_name, site_description, site_url, favicon_url, is_approved, deleted_at) VALUES (?, ?, ?, ?, ?, ?)`,
       [name, description, 'https://example.com/' + path, 'https://example.com/i', approved, deleted]);
@@ -55,7 +54,7 @@ for (const type of ['MYSQL', 'PG']) {
       assert.equal((await sites('?limit=1')).total, 2);
       assert.deepEqual((await sites('?limit=1')).items.map(s => s.id), [2]);
       assert.deepEqual((await sites('?status=all&limit=1&page=2')).items.map(s => s.id), [1]);
-      assert.deepEqual(await sites('?limit=1&page=3'), { total: 2, page: 3, limit: 1, items: [] });
+      assert.deepEqual(await sites('?limit=1&page=3'), { counts: { all: 2, pending: 1, approved: 1, deleted: 1 }, total: 2, page: 3, limit: 1, items: [] });
       const [deleted] = (await sites('?status=deleted')).items;
       assert.deepEqual([deleted.id, deleted.status, deleted.isApproved, deleted.deletedAt], [3, 'deleted', true, new Date(now - 12345).toISOString()]);
       for (const q of [' É ', '100%_', '/SPriNg', 'spring']) assert.deepEqual((await sites('?q=' + encodeURIComponent(q))).items.map(s => s.id), [1]);
@@ -114,21 +113,23 @@ for (const type of ['MYSQL', 'PG']) {
       await operation('PATCH', 'site/restore/4', undefined, [1, false]);
       assert.deepEqual((await sites('?status=pending')).items.map(s => s.id), [4]);
       assert.equal(await rev(), 3n);
-      const cutoff = trashCutoff(now);
+      const cutoff = new Date(now - 100 * 86400000);
       await db.query('UPDATE sites SET deleted_at = ? WHERE id = 3', [cutoff]);
       await save('Just in time', 'Ok', 'timely', false, new Date(cutoff.getTime() + 1));
-      assert.deepEqual((await sites('?status=deleted')).items.map(s => s.id), [5]);
-      await error('PATCH', 'site/restore', { ids: [3, 5] }, 404, 'NOT_FOUND');
+      assert.deepEqual((await sites('?status=deleted')).items.map(s => s.id), [5, 3]);
+      await error('POST', 'site/purge', { ids: [3, 4] }, 409, 'SITE_NOT_DELETED');
+      await error('POST', 'site/purge', { ids: [3, 999] }, 404, 'NOT_FOUND');
       await operation('PATCH', 'site/restore/5', undefined, [1, false]);
       await db.query('INSERT INTO admin_sessions (token_hash, admin_id, expires_at) VALUES (?, 1, ?)', [randomBytes(32), new Date(now)]);
       await db.query(`INSERT INTO auth_flows (flow_id, admin_id, purpose, browser_hash, challenge, expires_at)
         VALUES (?, 1, 'passkey_login', ?, ?, ?)`, [randomBytes(32), randomBytes(32), randomBytes(32), new Date(now)]);
       await service.maintain();
-      assert.deepEqual(await db.query('SELECT id FROM sites WHERE id = 3'), []);
+      assert.equal((await sites('?status=deleted')).total, 1);
+      await operation('POST', 'site/purge', { ids: [3] }, [1, false]);
       assert.deepEqual(await db.query('SELECT flow_id FROM auth_flows'), []);
       assert.equal((await db.query('SELECT token_hash FROM admin_sessions')).length, 1);
       assert.equal(await rev(), 3n);
-      await save('Reapply', 'New', 'winter', false, cutoff);
+      await save('Reapply', 'New', 'winter', false, null);
       await peer.close();
       peer = null;
       peer = await startServer(env, options);

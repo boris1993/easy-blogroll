@@ -7,7 +7,7 @@ import { noContent, HttpError } from '../http.js';
 import { locked, returningId, write } from './unit-of-work.js';
 import { passkeyName } from './passkey-name.js';
 import { newFlow, boundFlow } from './flows.js';
-import { decodeId, digest, opaque, cookie, cookieToken, invalidFlow, invalidCredentials, notFound, textField } from './security.js';
+import { decodeId, tokenDigest, opaque, cookie, cookieToken, invalidFlow, invalidCredentials, notFound, textField } from './security.js';
 
 const flowCookie = 'blogroll_flow';
 
@@ -22,13 +22,13 @@ export async function passkeyOptions(ctx, enrollment) {
   const publicKey = enrollment
     ? await generateRegistrationOptions({
       rpName: 'Blogroll', rpID, userID: new Uint8Array(admin.webauthnUserHandle),
-      userName: admin.username, excludeCredentials: descriptors, timeout: 300000,
+      userName: rpID, excludeCredentials: descriptors, timeout: 300000,
       authenticatorSelection: { userVerification: 'required', residentKey: 'preferred' },
     })
     : await generateAuthenticationOptions({ rpID, allowCredentials: descriptors, userVerification: 'required', timeout: 300000 });
   const browser = enrollment ? null : opaque();
   const flowId = await newFlow(ctx, enrollment ? 'passkey_register' : 'passkey_login',
-    enrollment ? session : null, browser && digest(browser), publicKey.challenge, null, now);
+    enrollment ? session : null, browser && tokenDigest(browser, ctx.adminPassword), publicKey.challenge, null, now);
   const result = Response.json({ flowId, publicKey });
   if (browser) result.headers.append('set-cookie', cookie(flowCookie, browser, origin, 300));
   return result;
@@ -54,11 +54,11 @@ async function registerPasskey(ctx, body) {
       if (existing) throw new HttpError(409, 'PASSKEY_EXISTS', 'This passkey is already enrolled.');
     }
     const insert = orm.insert(passkeys).values({
-      adminId: 1, name, credentialId: id, publicKey: Buffer.from(credential.publicKey),
+      adminId: 1, registeredAt: new Date(now), name, credentialId: id, publicKey: Buffer.from(credential.publicKey),
       signCount: BigInt(credential.counter), uvInitialized: userVerified, backupEligible: credentialDeviceType === 'multiDevice',
       backupState: credentialBackedUp, transports: credential.transports ?? [],
     });
-    const response = await returningId(ctx, insert, passkeys, savedId => Response.json({ id: savedId, name }, { status: 201 }));
+    const response = await returningId(ctx, insert, passkeys, savedId => Response.json({ id: savedId, name, registeredAt: new Date(now) }, { status: 201 }));
     await write(ctx, orm.delete(authFlows).where(eq(authFlows.flowId, flow.flowId)));
     return response;
   } catch (failure) {
@@ -70,7 +70,7 @@ async function registerPasskey(ctx, body) {
 
 export async function authenticatePasskey(ctx, body) {
   const { orm, schema: { passkeys, authFlows }, request, now, origin, admin } = ctx;
-  const browser = cookieToken(request, flowCookie);
+  const browser = cookieToken(request, flowCookie, ctx.adminPassword);
   if (!browser) throw invalidCredentials();
   let flow;
   try {
@@ -100,19 +100,19 @@ export async function authenticatePasskey(ctx, body) {
 export async function passkeySettings(ctx, route, body) {
   const { orm, schema: { passkeys } } = ctx;
   if (route === 'GET /passkeys') {
-    return Response.json(await orm.select({ id: passkeys.id, name: passkeys.name }).from(passkeys).orderBy(passkeys.id));
+    return Response.json(await orm.select({ id: passkeys.id, name: passkeys.name, registeredAt: passkeys.registeredAt }).from(passkeys).orderBy(passkeys.id));
   }
   if (route === 'POST /passkeys/options') return passkeyOptions(ctx, true);
   if (route === 'POST /passkeys') return registerPasskey(ctx, body);
   if (/^(?:PATCH|DELETE) \/passkeys\/[1-9]\d*$/.test(route)) {
     const id = Number(route.split('/').at(-1));
     if (!Number.isSafeInteger(id) || id > 2147483647) throw notFound();
-    const [key] = await locked(ctx, orm.select({ id: passkeys.id }).from(passkeys).where(eq(passkeys.id, id)));
+    const [key] = await locked(ctx, orm.select({ id: passkeys.id, registeredAt: passkeys.registeredAt }).from(passkeys).where(eq(passkeys.id, id)));
     if (!key) throw notFound();
     if (ctx.request.method === 'PATCH') {
       const name = textField(body, 'name', 1, 32768, true);
       await write(ctx, orm.update(passkeys).set({ name }).where(eq(passkeys.id, id)));
-      return Response.json({ id, name });
+      return Response.json({ id, name, registeredAt: key.registeredAt });
     }
     await write(ctx, orm.delete(passkeys).where(eq(passkeys.id, id)));
     return noContent();

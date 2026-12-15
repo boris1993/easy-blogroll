@@ -5,7 +5,7 @@ import test from 'node:test';
 import { randomBytes } from 'node:crypto';
 import { startServer } from '../../index.js';
 import { freshDatabase } from '../../test-support/database.js';
-import { digest } from '../../core/admin/security.js';
+import { tokenDigest } from '../../core/admin/security.js';
 import { dispatch } from '../../core/admin/webhooks.js';
 
 test('webhook delivery uses a 10-second timeout and reports an aborted request', async t => {
@@ -26,6 +26,7 @@ for (const type of ['MYSQL', 'PG']) {
   const source = process.env[`TEST_${type}_URL`];
   test(`${type} configures private webhook URLs and dispatches a fresh snapshot outside the admin transaction`, { skip: !source }, async t => {
     const { env } = await freshDatabase(t, source);
+    env.BLOGROLL_ADMIN_PASSWORD = 'test password';
     const calls = [];
     let deliver;
     const service = await startServer(env, { fetch: async (url, init) => {
@@ -51,19 +52,12 @@ for (const type of ['MYSQL', 'PG']) {
       assert.equal(error.code, code);
     }
     const deploy = () => request('POST', '/webhooks/deploy', {});
-    const enable = on => request('PATCH', '/webhooks/status', { webhooksEnabled: on });
     const create = (name, url) => request('POST', '/webhooks', { name, url });
     const pending = Promise.withResolvers();
     try {
-      await db.query("INSERT INTO admins (id, username, password_hash, webauthn_user_handle) VALUES (1,'owner','unused',?)", [randomBytes(32)]);
-      await db.query('INSERT INTO admin_sessions (admin_id, token_hash, expires_at) VALUES (1,?,?)', [digest(token), new Date(Date.now() + 60000)]);
+      await db.query('INSERT INTO admin_sessions (admin_id, token_hash, expires_at) VALUES (1,?,?)', [tokenDigest(token, env.BLOGROLL_ADMIN_PASSWORD), new Date(Date.now() + 60000)]);
       await error(request('POST', '/webhooks/deploy', {}, { ...headers, cookie: '' }), 401, 'UNAUTHENTICATED');
       await error(request('POST', '/webhooks/deploy', {}, { ...headers, origin: 'https://other.example' }), 403, 'ORIGIN_DENIED');
-      assert.deepEqual(await json(request('GET', '/webhooks/status')), { webhooksEnabled: false });
-      await error(deploy(), 409, 'WEBHOOKS_DISABLED');
-      await error(enable('yes'), 400, 'INVALID_TYPE');
-      assert.deepEqual(await json(enable(true)), { webhooksEnabled: true });
-      assert.deepEqual(await json(request('GET', '/webhooks/status')), { webhooksEnabled: true });
       await error(deploy(), 409, 'NO_WEBHOOKS');
       await error(request('POST', '/webhooks/deploy', { id: 1 }), 400, 'INVALID_FORMAT');
       for (const url of ['http://hooks.example', 'https://me:p@hooks.example', 'https://@hooks.example',
@@ -118,11 +112,7 @@ for (const type of ['MYSQL', 'PG']) {
       assert.deepEqual(failed.map(({ code, httpStatus }) => [code, httpStatus]), [['TIMEOUT', null], ['NETWORK_ERROR', null]]);
       assert.equal(Number((await db.query('SELECT is_approved FROM sites'))[0].is_approved), 1);
       assert.equal(Number((await db.query('SELECT sites_revision FROM settings'))[0].sites_revision), 1);
-      await json(enable(false));
       assert.equal((await json(request('GET', '/webhooks'))).length, 2);
-      assert.deepEqual(await json(request('GET', '/webhooks/status')), { webhooksEnabled: false });
-      await error(deploy(), 409, 'WEBHOOKS_DISABLED');
-      await json(enable(true));
       for (const id of [a.id, b.id]) assert.equal((await request('DELETE', '/webhooks/' + id)).status, 204);
       await error(deploy(), 409, 'NO_WEBHOOKS');
       assert.equal(calls.length, 6);

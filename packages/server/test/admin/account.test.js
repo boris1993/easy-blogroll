@@ -8,10 +8,8 @@ import { freshDatabase } from '../../test-support/database.js';
 import { startServer } from '../../index.js';
 
 const password = ' 😀😀😀😀 ';
-const replacement = '😀'.repeat(126) + '  ';
 const firstCookie = response => response.headers.getSetCookie()[0]?.split(';')[0];
-const username = 'Owner';
-const valid = { method: 'password', username, password };
+const valid = { method: 'password', password };
 const admin = '/api/admin/v1';
 const settings = admin + '/settings';
 
@@ -19,6 +17,7 @@ for (const type of ['MYSQL', 'PG']) {
   const source = process.env[`TEST_${type}_URL`];
   test(`${type} protects the portal, renews sessions and rotates account credentials atomically`, { skip: !source }, async t => {
     const { env } = await freshDatabase(t, source);
+    env.BLOGROLL_ADMIN_PASSWORD = password;
     env.TRUSTED_PROXY_IPS = '127.0.0.1';
     let now = Date.now();
     const service = await startServer(env, {
@@ -53,33 +52,22 @@ for (const type of ['MYSQL', 'PG']) {
       assert.equal(badAddress.headers.get('cache-control'), 'no-store');
       assert.deepEqual((await badAddress.json()).error, { code: 'INVALID_REQUEST', message: 'Invalid request address.' });
       assert.equal((await get('/')).headers.get('location'), '/admin');
-      assert.equal((await get('/admin/login')).headers.get('location'), '/admin/register');
-      assert.equal(await (await get('/admin/register')).text(), 'index.html');
       assert.equal(await (await get('/admin/assets/app.js')).text(), 'assets/app.js');
       for (const path of ['/totp', '/passkeys', '/webhooks/status']) {
         await error(get(admin + path), 401, 'UNAUTHENTICATED');
       }
       await error(get(settings + '/build-secret'), 401, 'UNAUTHENTICATED');
       await error(post(settings + '/build-secret/reset', {}), 401, 'UNAUTHENTICATED');
-      await error(request('POST', '/api/v1/register', {}, null, 'https://other.example'), 403, 'ORIGIN_DENIED');
-      await error(post('/api/v1/register', { username, password: '😀'.repeat(5) }), 400, 'TOO_SHORT');
-      await error(post('/api/v1/register', { username, password: '😀'.repeat(129) }), 400, 'TOO_LONG');
-      await error(post('/api/v1/register', { username, password: 'one\ntwo' }), 400, 'LINE_BREAK');
-      const pair = await Promise.all([1, 2].map(() => post('/api/v1/register', { username: ' Owner ', password })));
-      assert.deepEqual(pair.map(r => r.status).sort(), [201, 404]);
       await error(post('/api/v1/register', {}), 404, 'NOT_FOUND');
-      const [row] = await db.query('SELECT password_hash, webauthn_user_handle FROM admins');
-      assert.match(row.password_hash, /^\$argon2id\$v=19\$/);
+      const [row] = await db.query('SELECT webauthn_user_handle FROM admins');
       assert.equal(row.webauthn_user_handle.length, 32);
-      assert.equal((await get('/admin/register')).headers.get('location'), '/admin/login');
       assert.equal((await get('/admin')).headers.get('location'), '/admin/login');
       assert.equal(await (await get('/admin/login')).text(), 'index.html');
-      await error(login({ ...valid, username: 'owner' }), 401, 'INVALID_CREDENTIALS');
       await error(login({ ...valid, password: password.trim() }), 401, 'INVALID_CREDENTIALS');
       const signed = await login();
       const cookie = signed.headers.get('set-cookie');
       for (const attribute of ['HttpOnly', 'Secure', 'Path=/', 'SameSite=Strict']) assert.ok(cookie.includes(attribute));
-      assert.deepEqual(await signed.json(), { username, recoveryCodeRotated: false });
+      assert.deepEqual(await signed.json(), { recoveryCodeRotated: false });
       const a = firstCookie(signed);
       const b = firstCookie(await login());
       assert.notEqual(a, b);
@@ -88,19 +76,11 @@ for (const type of ['MYSQL', 'PG']) {
       assert.equal(await (await get('/admin/settings', a)).text(), 'index.html');
       const session = who => get(admin + '/session', who);
       now += 29 * 60000;
-      assert.deepEqual(await json(session(a)), { username });
+      assert.equal((await session(a)).status, 204);
       now += 60000;
       await error(session(b), 401, 'UNAUTHENTICATED');
-      assert.deepEqual(await json(session(a)), { username });
-      const other = firstCookie(await login());
-      await error(request('PATCH', settings + '/password', { currentPassword: 'wrong', newPassword: replacement }, a), 401, 'INVALID_CREDENTIALS');
-      await error(request('PATCH', settings + '/password', { currentPassword: password, newPassword: '😀'.repeat(5) }, a), 400, 'TOO_SHORT');
-      assert.equal((await request('PATCH', settings + '/password', { currentPassword: password, newPassword: replacement }, a)).status, 204);
-      await error(session(other), 401, 'UNAUTHENTICATED');
-      assert.deepEqual(await json(session(a)), { username });
-      await error(login(), 401, 'INVALID_CREDENTIALS');
-      const changed = { ...valid, password: replacement };
-      const c = firstCookie(await login(changed));
+      assert.equal((await session(a)).status, 204);
+      const c = firstCookie(await login(valid));
       for (const [method, path] of [
         ['GET', '/settings'], ['POST', '/settings/totp/setup'], ['POST', '/settings/totp/confirm'],
         ['POST', '/settings/totp/disable'], ['GET', '/settings/totp/recovery-code'], ['POST', '/settings/totp/recovery-code'],
@@ -132,27 +112,31 @@ for (const type of ['MYSQL', 'PG']) {
       assert.deepEqual(await totpStatus(), { totpEnabled: true });
       assert.ok(!(await db.query('SELECT secret_encrypted FROM admin_totp'))[0].secret_encrypted.includes(Buffer.from(otp.secret.base32)));
       await error(post(admin + '/totp/setup', {}, a), 409, 'TOTP_ALREADY_ENABLED');
-      await error(login(changed), 401, 'SECOND_FACTOR_REQUIRED');
-      await error(login({ ...changed, totpCode: code() }), 401, 'INVALID_CREDENTIALS');
+      await error(login(valid), 401, 'SECOND_FACTOR_REQUIRED');
+      await error(login({ ...valid, totpCode: code() }), 401, 'INVALID_CREDENTIALS');
       now += 30000;
-      assert.equal((await login({ ...changed, totpCode: code() })).status, 200);
-      await error(login({ ...changed, totpCode: code() }), 401, 'INVALID_CREDENTIALS');
-      const attempts = await Promise.all([1, 2].map(() => login({ ...changed, recoveryCode })));
+      assert.equal((await login({ ...valid, totpCode: code() })).status, 200);
+      await error(login({ ...valid, totpCode: code() }), 401, 'INVALID_CREDENTIALS');
+      const attempts = await Promise.all([1, 2].map(() => login({ ...valid, recoveryCode })));
       assert.deepEqual(attempts.map(r => r.status).sort(), [200, 401]);
       assert.equal((await attempts.find(r => r.ok).json()).recoveryCodeRotated, true);
       const recoveryPath = admin + '/totp/recovery-code';
       const rotated = await json(get(recoveryPath, a));
       assert.notEqual(rotated.recoveryCode, recoveryCode);
-      const renewed = await json(post(recoveryPath, {}, a));
+      const wrongPassword = await post(recoveryPath, { currentPassword: 'wrong' }, a);
+      assert.equal(wrongPassword.status, 401);
+      assert.equal((await wrongPassword.json()).error.field, 'currentPassword');
+      assert.deepEqual(await json(get(recoveryPath, a)), rotated);
+      const renewed = await json(post(recoveryPath, { currentPassword: password }, a));
       assert.notEqual(renewed.recoveryCode, rotated.recoveryCode);
       const disable = body => post(admin + '/totp/disable', body, a);
-      await error(disable({}), 400, 'REQUIRED');
-      await error(disable({ totpCode: 'invalid' }), 400, 'INVALID_TOTP');
+      await error(disable({}), 401, 'INVALID_CREDENTIALS');
+      await error(disable({ currentPassword: 'wrong' }), 401, 'INVALID_CREDENTIALS');
       assert.equal((await json(get(recoveryPath, a))).recoveryCode, renewed.recoveryCode);
       now += 30000;
-      assert.equal((await disable({ totpCode: code() })).status, 204);
+      assert.equal((await disable({ currentPassword: password })).status, 204);
       assert.deepEqual(await totpStatus(), { totpEnabled: false });
-      assert.equal((await login(changed)).status, 200);
+      assert.equal((await login(valid)).status, 200);
       const options = await json(post(admin + '/passkeys/options', {}, a));
       assert.equal(options.publicKey.user.id, row.webauthn_user_handle.toString('base64url'));
       assert.equal(options.publicKey.authenticatorSelection.userVerification, 'required');
@@ -171,7 +155,7 @@ for (const type of ['MYSQL', 'PG']) {
       await error(request('PATCH', keyPath, { name: '  ' }, a), 400, 'REQUIRED');
       await error(request('PATCH', admin + '/passkeys/2147483648', { name: 'Name' }, a), 404, 'NOT_FOUND');
       await error(request('PATCH', admin + '/passkeys/98765', { name: 'Missing' }, a), 404, 'NOT_FOUND');
-      const renamed = { id: key.id, name: '我的电脑' };
+      const renamed = { ...key, name: '我的电脑' };
       for (let attempt = 0; attempt < 2; attempt++) {
         assert.deepEqual(await json(request('PATCH', keyPath, { name: '  我的电脑 ' }, a)), renamed);
       }
@@ -185,7 +169,7 @@ for (const type of ['MYSQL', 'PG']) {
       await error(login(assertion), 401, 'INVALID_CREDENTIALS');
       const passkeyLogin = await post('/api/v1/login', assertion, bind);
       assert.equal(passkeyLogin.headers.getSetCookie().length, 2);
-      assert.deepEqual(await passkeyLogin.json(), { username, recoveryCodeRotated: false });
+      assert.deepEqual(await passkeyLogin.json(), { recoveryCodeRotated: false });
       await error(post('/api/v1/login', assertion, bind), 401, 'INVALID_CREDENTIALS');
       assert.equal(Number((await db.query('SELECT sign_count FROM passkeys'))[0].sign_count), 1);
       assert.equal((await request('DELETE', admin + '/passkeys/' + key.id, undefined, a)).status, 204);
@@ -211,9 +195,6 @@ for (const type of ['MYSQL', 'PG']) {
       assert.deepEqual(await db.query('SELECT admin_id FROM auth_flows'), []);
       assert.deepEqual(await db.query('SELECT admin_id FROM admin_sessions'), []);
       assert.equal((await db.query('SELECT id FROM sites')).length, 1);
-      assert.equal((await get('/admin/login')).headers.get('location'), '/admin/register');
-      assert.equal((await post('/api/v1/register', { username, password })).status, 201);
-      assert.ok(!(await db.query('SELECT webauthn_user_handle FROM admins'))[0].webauthn_user_handle.equals(row.webauthn_user_handle));
     } finally {
       await service.close();
     }
