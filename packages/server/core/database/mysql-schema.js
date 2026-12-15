@@ -4,7 +4,7 @@ import { sql } from 'drizzle-orm';
 import {
   bigint, boolean, check, customType, datetime, index, int, json, mysqlTable, smallint, text,
 } from 'drizzle-orm/mysql-core';
-import { byteLength, flowBinding, flowPayload, singleLine, trimmedNonEmpty } from './schema-checks.js';
+import { byteLength, flowBinding, flowPayload, singleLine } from './schema-checks.js';
 
 const varbinary = customType({ dataType: ({ length }) => `varbinary(${length})` });
 const blob = customType({ dataType: () => 'blob' });
@@ -31,6 +31,7 @@ export const sites = mysqlTable('sites', {
   siteUrl: url('site_url').unique('sites_site_url_key'),
   faviconUrl: url('favicon_url'),
   isApproved: boolean('is_approved').notNull().default(false),
+  createdAt: instant('created_at').notNull().default(sql`CURRENT_TIMESTAMP(6)`),
   deletedAt: instant('deleted_at'),
 }, t => [
   check('sites_site_name_check', singleLine(t.siteName, newline)),
@@ -41,12 +42,10 @@ export const sites = mysqlTable('sites', {
 
 export const settings = mysqlTable('settings', {
   id: smallint('id').primaryKey(),
-  webhooksEnabled: boolean('webhooks_enabled').notNull().default(false),
   sitesRevision: signedBigint('sites_revision').notNull().default(0),
-}, t => [
+}, () => [
   check('settings_id_check', sql`id = 1`),
   check('settings_sites_revision_check', sql`sites_revision >= 0`),
-  booleanCheck('settings', t.webhooksEnabled),
 ]);
 
 export const installationSecrets = mysqlTable('installation_secrets', {
@@ -61,12 +60,9 @@ export const installationSecrets = mysqlTable('installation_secrets', {
 
 export const admins = mysqlTable('admins', {
   id: smallint('id').primaryKey(),
-  username: exactVarchar('username', { length: 64 }).notNull(),
-  passwordHash: text('password_hash').notNull(),
   webauthnUserHandle: token('webauthn_user_handle').notNull().unique(),
 }, t => [
   check('admins_id_check', sql`id = 1`),
-  check('admins_username_check', trimmedNonEmpty(t.username)),
   check('admins_webauthn_user_handle_check', byteLength(t.webauthnUserHandle, 32)),
 ]);
 
@@ -93,6 +89,7 @@ export const passkeys = mysqlTable('passkeys', {
   id: int('id').autoincrement().primaryKey(),
   adminId: adminId(),
   name: text('name').notNull(),
+  registeredAt: instant('registered_at').notNull().default(sql`CURRENT_TIMESTAMP(6)`),
   credentialId: varbinary('credential_id', { length: 1023 }).notNull().unique(),
   publicKey: blob('public_key').notNull(),
   signCount: signedBigint('sign_count').notNull(),

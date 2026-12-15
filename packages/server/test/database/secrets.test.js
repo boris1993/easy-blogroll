@@ -24,7 +24,7 @@ for (const type of ['MYSQL', 'PG']) {
       assert.deepEqual(await installation(), keys);
       await db.query('DELETE FROM installation_secrets');
       await assert.rejects(assertDatabaseReady(db), /Database installation is incomplete/);
-      await assert.rejects(migrate(db), /Restore the settings and installation_secrets tables/);
+      await assert.rejects(migrate(db), /Restore the settings, installation_secrets and admins tables/);
       assert.equal(await installation(), undefined);
     } finally {
       await db.close();

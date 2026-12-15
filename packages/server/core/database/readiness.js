@@ -38,8 +38,9 @@ export function migrationHistory(db) {
 
 export async function installationState(db) {
   const [row] = await db.query(`SELECT (SELECT id FROM settings WHERE id = 1) AS settings_id,
+    (SELECT id FROM admins WHERE id = 1) AS admin_id,
     (SELECT id FROM installation_secrets WHERE id = 1) AS installation_id`);
-  return { settings: row.settings_id === 1, secrets: row.installation_id === 1 };
+  return { admin: row.admin_id === 1, settings: row.settings_id === 1, secrets: row.installation_id === 1 };
 }
 
 export async function assertDatabaseReady(database) {
@@ -57,7 +58,7 @@ export async function assertDatabaseReady(database) {
     }
   }
   const installation = await installationState(database);
-  if (!installation.settings || !installation.secrets) {
+  if (!installation.settings || !installation.secrets || !installation.admin) {
     throw new Error(`Database installation is incomplete. ${retryInstruction}`);
   }
 }

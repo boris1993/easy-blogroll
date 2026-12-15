@@ -4,7 +4,7 @@ import { sql } from 'drizzle-orm';
 import {
   bigint, boolean, check, customType, index, integer, jsonb, pgTable, smallint, text, timestamp,
 } from 'drizzle-orm/pg-core';
-import { byteLength, flowBinding, flowPayload, singleLine, trimmedNonEmpty } from './schema-checks.js';
+import { byteLength, flowBinding, flowPayload, singleLine } from './schema-checks.js';
 
 const bytea = customType({ dataType: () => 'bytea' });
 const exactText = customType({ dataType: () => 'text COLLATE "C"' });
@@ -21,6 +21,7 @@ export const sites = pgTable('sites', {
   siteUrl: exactText('site_url').notNull().unique('sites_site_url_key'),
   faviconUrl: exactText('favicon_url').notNull(),
   isApproved: boolean('is_approved').notNull().default(false),
+  createdAt: instant('created_at').notNull().default(sql`now()`),
   deletedAt: instant('deleted_at'),
 }, t => [
   check('sites_site_name_check', singleLine(t.siteName, newline)),
@@ -32,7 +33,6 @@ export const sites = pgTable('sites', {
 
 export const settings = pgTable('settings', {
   id: smallint('id').primaryKey(),
-  webhooksEnabled: boolean('webhooks_enabled').notNull().default(false),
   sitesRevision: signedBigint('sites_revision').notNull().default(0),
 }, () => [
   check('settings_id_check', sql`id = 1`),
@@ -51,12 +51,9 @@ export const installationSecrets = pgTable('installation_secrets', {
 
 export const admins = pgTable('admins', {
   id: smallint('id').primaryKey(),
-  username: exactVarchar('username', { length: 64 }).notNull(),
-  passwordHash: text('password_hash').notNull(),
   webauthnUserHandle: bytea('webauthn_user_handle').notNull().unique(),
 }, t => [
   check('admins_id_check', sql`id = 1`),
-  check('admins_username_check', trimmedNonEmpty(t.username)),
   check('admins_webauthn_user_handle_check', byteLength(t.webauthnUserHandle, 32)),
 ]);
 
@@ -83,6 +80,7 @@ export const passkeys = pgTable('passkeys', {
   id: identity(),
   adminId: adminId(),
   name: text('name').notNull(),
+  registeredAt: instant('registered_at').notNull().default(sql`now()`),
   credentialId: bytea('credential_id').notNull().unique(),
   publicKey: bytea('public_key').notNull(),
   signCount: signedBigint('sign_count').notNull(),

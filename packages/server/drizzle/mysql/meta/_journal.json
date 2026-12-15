@@ -5,15 +5,8 @@
     {
       "idx": 0,
       "version": "5",
-      "when": 1795691473598,
-      "tag": "0000_baseline",
-      "breakpoints": true
-    },
-    {
-      "idx": 1,
-      "version": "5",
-      "when": 1796620228078,
-      "tag": "0001_import_site_text",
+      "when": 1797327249290,
+      "tag": "0000_admin_portal",
       "breakpoints": true
     }
   ]

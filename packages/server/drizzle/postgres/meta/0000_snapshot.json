@@ -1,5 +1,5 @@
 {
-  "id": "813b2be0-1661-47b8-b1e5-fcc95cd7e2e3",
+  "id": "33283a85-b907-4795-82fa-d8bed17b3157",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -146,18 +146,6 @@
           "primaryKey": true,
           "notNull": true
         },
-        "username": {
-          "name": "username",
-          "type": "varchar(64) COLLATE \"C\"",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "password_hash": {
-          "name": "password_hash",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
         "webauthn_user_handle": {
           "name": "webauthn_user_handle",
           "type": "bytea",
@@ -182,10 +170,6 @@
         "admins_id_check": {
           "name": "admins_id_check",
           "value": "id = 1"
-        },
-        "admins_username_check": {
-          "name": "admins_username_check",
-          "value": "char_length(\"username\") > 0 AND char_length(\"username\") = char_length(trim(\"username\"))"
         },
         "admins_webauthn_user_handle_check": {
           "name": "admins_webauthn_user_handle_check",
@@ -411,6 +395,13 @@
           "primaryKey": false,
           "notNull": true
         },
+        "registered_at": {
+          "name": "registered_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
         "credential_id": {
           "name": "credential_id",
           "type": "bytea",
@@ -524,13 +515,6 @@
           "primaryKey": true,
           "notNull": true
         },
-        "webhooks_enabled": {
-          "name": "webhooks_enabled",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
         "sites_revision": {
           "name": "sites_revision",
           "type": "bigint",
@@ -579,13 +563,13 @@
         },
         "site_name": {
           "name": "site_name",
-          "type": "varchar(20)",
+          "type": "text",
           "primaryKey": false,
           "notNull": true
         },
         "site_description": {
           "name": "site_description",
-          "type": "varchar(20)",
+          "type": "text",
           "primaryKey": false,
           "notNull": true
         },
@@ -607,6 +591,13 @@
           "primaryKey": false,
           "notNull": true,
           "default": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
         },
         "deleted_at": {
           "name": "deleted_at",
@@ -663,7 +654,7 @@
         },
         "sites_site_description_check": {
           "name": "sites_site_description_check",
-          "value": "char_length(\"site_description\") > 0 AND char_length(\"site_description\") = char_length(trim(\"site_description\"))\n    AND position(chr(10) IN \"site_description\") = 0 AND position(chr(13) IN \"site_description\") = 0\n    AND position(chr(8232) IN \"site_description\") = 0 AND position(chr(8233) IN \"site_description\") = 0"
+          "value": "char_length(\"site_description\") = char_length(trim(\"site_description\"))\n    AND position(chr(10) IN \"site_description\") = 0 AND position(chr(13) IN \"site_description\") = 0\n    AND position(chr(8232) IN \"site_description\") = 0 AND position(chr(8233) IN \"site_description\") = 0"
         },
         "sites_site_url_check": {
           "name": "sites_site_url_check",

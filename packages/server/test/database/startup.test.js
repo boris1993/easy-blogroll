@@ -27,6 +27,7 @@ for (const type of ['MYSQL', 'PG']) {
       const peers = await Promise.allSettled([startServer(env), startServer(env)]);
       const services = peers.filter(peer => peer.status === 'fulfilled').map(peer => peer.value);
       let history;
+      let owner;
       try {
         const failed = peers.find(peer => peer.status === 'rejected');
         if (failed) throw failed.reason;
@@ -35,7 +36,7 @@ for (const type of ['MYSQL', 'PG']) {
         assert.equal(response.status, 404);
         assert.equal((await response.json()).error.code, 'NOT_FOUND');
         history = await migrationHistory(db);
-        assert.equal(history.length, 2);
+        assert.equal(history.length, 1);
         assert.match(history[0].hash, /^[a-f0-9]{64}$/);
 
         const save = (site, favicon = site) => db.query(
@@ -52,15 +53,15 @@ for (const type of ['MYSQL', 'PG']) {
         await assert.rejects(save(limit + 'a'));
         await assert.rejects(save('https://example.com/long-icon', limit + 'a'));
 
-        await db.query('INSERT INTO admins (id, username, password_hash, webauthn_user_handle) VALUES (1, ?, ?, ?)',
-          ['Owner', 'encoded', Buffer.alloc(32)]);
+        [owner] = await db.query('SELECT * FROM admins');
+        assert.deepEqual(Object.keys(owner).sort(), ['id', 'webauthn_user_handle']);
+        assert.equal(owner.id, 1);
+        assert.equal(owner.webauthn_user_handle.length, 32);
         await assert.rejects(db.query('UPDATE admins SET id = 2'));
         await db.query('INSERT INTO admin_sessions (admin_id, token_hash, expires_at) VALUES (1, ?, CURRENT_TIMESTAMP)', [Buffer.alloc(32)]);
         await assert.rejects(db.query(`INSERT INTO auth_flows (flow_id, admin_id, purpose, expires_at)
           VALUES (?, 1, 'passkey_login', CURRENT_TIMESTAMP)`, [Buffer.alloc(32)]));
-        await db.query('DELETE FROM admins');
-        assert.deepEqual(await db.query('SELECT admin_id FROM admin_sessions'), []);
-        await db.query('UPDATE settings SET webhooks_enabled = TRUE');
+        assert.equal((await db.query('SELECT * FROM settings'))[0].webhooks_enabled, undefined);
       } finally {
         await Promise.all(services.map(service => service.close()));
       }
@@ -81,12 +82,16 @@ for (const type of ['MYSQL', 'PG']) {
       try {
         assert.deepEqual(await migrationHistory(db), history);
         assert.equal((await db.query('SELECT id FROM sites')).length, 4);
-        assert.equal(Number((await db.query('SELECT webhooks_enabled FROM settings'))[0].webhooks_enabled), 1);
+        assert.deepEqual((await db.query('SELECT * FROM admins'))[0], owner);
       } finally {
         await restarted.close();
       }
+      await db.query('DELETE FROM admins');
+      assert.deepEqual(await db.query('SELECT admin_id FROM admin_sessions'), []);
+      await assert.rejects(assertDatabaseReady(db), /installation is incomplete/);
+      await assert.rejects(migrate(db), /Installation data is missing/);
       await db.query('DROP TABLE webhooks');
-      await assert.rejects(startServer(env), /webhooks/);
+      await assert.rejects(assertDatabaseReady(db), /webhooks/);
     } finally {
       await db.close();
     }
@@ -101,7 +106,7 @@ test('concurrent MySQL migrations leave pooled connections available for DDL', {
   try {
     // Eight cold starts share a pool of five connections.
     await Promise.all(Array.from({ length: 8 }, () => migrate(db)));
-    assert.equal((await migrationHistory(db)).length, 2);
+    assert.equal((await migrationHistory(db)).length, 1);
   } finally {
     await db.close();
   }
@@ -149,7 +154,7 @@ test('MySQL retries after interrupted DDL and leaves the ledger empty on schema 
     assert.deepEqual(await migrationHistory(db), []);
     await migrate(db);
     await assertDatabaseReady(db);
-    assert.equal((await migrationHistory(db)).length, 2);
+    assert.equal((await migrationHistory(db)).length, 1);
     assert.ok(!(await listTables(db)).some(table => table.name.startsWith('blogroll_drizzle_verify_')));
   } finally {
     await db.close();

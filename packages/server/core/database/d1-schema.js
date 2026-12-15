@@ -31,6 +31,7 @@ export const sites = sqliteTable('sites', {
   siteUrl: text('site_url').notNull().unique('sites_site_url_key'),
   faviconUrl: text('favicon_url').notNull(),
   isApproved: boolean('is_approved').notNull().default(false),
+  createdAt: instant('created_at').notNull().default(sql`(CAST(round(unixepoch('subsec') * 1000) AS INTEGER))`),
   deletedAt: instant('deleted_at'),
 }, t => [
   check('sites_site_name_check', sql`length(${t.siteName}) > 0 AND ${siteText(t.siteName)}`),
@@ -43,12 +44,10 @@ export const sites = sqliteTable('sites', {
 
 export const settings = sqliteTable('settings', {
   id: integer('id').primaryKey(),
-  webhooksEnabled: boolean('webhooks_enabled').notNull().default(false),
   adminRevision: integer('admin_revision').notNull().default(0),
   sitesRevision: integer('sites_revision').notNull().default(0),
 }, () => [
   check('settings_admin_revision_check', sql`admin_revision >= 0`),
-  check('settings_enabled_check', sql`webhooks_enabled IN (0, 1)`),
   check('settings_id_check', sql`id = 1`),
   check('settings_sites_revision_check', sql`sites_revision >= 0`),
 ]);
@@ -65,12 +64,9 @@ export const installationSecrets = sqliteTable('installation_secrets', {
 
 export const admins = sqliteTable('admins', {
   id: integer('id').primaryKey(),
-  username: text('username').notNull(),
-  passwordHash: text('password_hash').notNull(),
   webauthnUserHandle: bytes('webauthn_user_handle').notNull().unique(),
 }, t => [
   check('admins_id_check', sql`id = 1`),
-  check('admins_username_check', sql`length(username) BETWEEN 1 AND 64 AND username = trim(username)`),
   check('admins_webauthn_user_handle_check', byteLength(t.webauthnUserHandle, 32)),
 ]);
 
@@ -97,6 +93,7 @@ export const passkeys = sqliteTable('passkeys', {
   id: identity(),
   adminId: adminId(),
   name: text('name').notNull(),
+  registeredAt: instant('registered_at').notNull().default(sql`(CAST(round(unixepoch('subsec') * 1000) AS INTEGER))`),
   credentialId: bytes('credential_id').notNull().unique(),
   publicKey: bytes('public_key').notNull(),
   signCount: counter('sign_count').notNull(),

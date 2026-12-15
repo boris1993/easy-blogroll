@@ -37,6 +37,7 @@ export async function assertD1Ready(database) {
     if (!names.has(table)) throw new Error(`Required D1 table ${table} is missing. ${retry}`);
   }
   const [row] = await database.query(`SELECT EXISTS(SELECT 1 FROM settings WHERE id = 1)
+    AND EXISTS(SELECT 1 FROM admins WHERE id = 1)
     AND EXISTS(SELECT 1 FROM installation_secrets WHERE id = 1) AS ready`);
-  if (!row.ready) throw new Error('D1 installation is incomplete. Restore settings and installation_secrets from the same backup.');
+  if (!row.ready) throw new Error('D1 installation is incomplete. Restore settings, admins and installation_secrets from the same backup.');
 }

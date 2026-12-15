@@ -18,11 +18,8 @@ CREATE TABLE `admin_totp` (
 --> statement-breakpoint
 CREATE TABLE `admins` (
 	`id` integer PRIMARY KEY NOT NULL,
-	`username` text NOT NULL,
-	`password_hash` text NOT NULL,
 	`webauthn_user_handle` blob NOT NULL,
 	CONSTRAINT "admins_id_check" CHECK(id = 1),
-	CONSTRAINT "admins_username_check" CHECK(length(username) BETWEEN 1 AND 64 AND username = trim(username)),
 	CONSTRAINT "admins_webauthn_user_handle_check" CHECK(typeof("admins"."webauthn_user_handle") = 'blob' AND length("admins"."webauthn_user_handle") = 32)
 );
 --> statement-breakpoint
@@ -67,6 +64,7 @@ CREATE TABLE `passkeys` (
 	`id` integer PRIMARY KEY AUTOINCREMENT NOT NULL,
 	`admin_id` integer NOT NULL,
 	`name` text NOT NULL,
+	`registered_at` integer DEFAULT (CAST(round(unixepoch('subsec') * 1000) AS INTEGER)) NOT NULL,
 	`credential_id` blob NOT NULL,
 	`public_key` blob NOT NULL,
 	`sign_count` integer NOT NULL,
@@ -86,11 +84,9 @@ CREATE UNIQUE INDEX `passkeys_credential_id_unique` ON `passkeys` (`credential_i
 CREATE INDEX `passkeys_admin_idx` ON `passkeys` (`admin_id`);--> statement-breakpoint
 CREATE TABLE `settings` (
 	`id` integer PRIMARY KEY NOT NULL,
-	`webhooks_enabled` integer DEFAULT false NOT NULL,
 	`admin_revision` integer DEFAULT 0 NOT NULL,
 	`sites_revision` integer DEFAULT 0 NOT NULL,
 	CONSTRAINT "settings_admin_revision_check" CHECK(admin_revision >= 0),
-	CONSTRAINT "settings_enabled_check" CHECK(webhooks_enabled IN (0, 1)),
 	CONSTRAINT "settings_id_check" CHECK(id = 1),
 	CONSTRAINT "settings_sites_revision_check" CHECK(sites_revision >= 0)
 );
@@ -102,11 +98,12 @@ CREATE TABLE `sites` (
 	`site_url` text NOT NULL,
 	`favicon_url` text NOT NULL,
 	`is_approved` integer DEFAULT false NOT NULL,
+	`created_at` integer DEFAULT (CAST(round(unixepoch('subsec') * 1000) AS INTEGER)) NOT NULL,
 	`deleted_at` integer,
-	CONSTRAINT "sites_site_name_check" CHECK(length("sites"."site_name") BETWEEN 1 AND 20 AND "sites"."site_name" = trim("sites"."site_name")
+	CONSTRAINT "sites_site_name_check" CHECK(length("sites"."site_name") > 0 AND "sites"."site_name" = trim("sites"."site_name")
     AND instr("sites"."site_name", char(0)) = 0 AND instr("sites"."site_name", char(10)) = 0 AND instr("sites"."site_name", char(13)) = 0
     AND instr("sites"."site_name", char(8232)) = 0 AND instr("sites"."site_name", char(8233)) = 0),
-	CONSTRAINT "sites_site_description_check" CHECK(length("sites"."site_description") BETWEEN 1 AND 20 AND "sites"."site_description" = trim("sites"."site_description")
+	CONSTRAINT "sites_site_description_check" CHECK("sites"."site_description" = trim("sites"."site_description")
     AND instr("sites"."site_description", char(0)) = 0 AND instr("sites"."site_description", char(10)) = 0 AND instr("sites"."site_description", char(13)) = 0
     AND instr("sites"."site_description", char(8232)) = 0 AND instr("sites"."site_description", char(8233)) = 0),
 	CONSTRAINT "sites_site_url_check" CHECK(length(CAST(site_url AS BLOB)) <= 2048),
@@ -122,7 +119,8 @@ CREATE TABLE `webhooks` (
 	`url` text NOT NULL,
 	CONSTRAINT "webhooks_name_check" CHECK(length(name) > 0)
 );
-
+--> statement-breakpoint
+INSERT INTO admins (id, webauthn_user_handle) VALUES (1, randomblob(32));
 --> statement-breakpoint
 INSERT INTO settings (id) VALUES (1);
 --> statement-breakpoint

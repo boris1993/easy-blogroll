@@ -38,14 +38,15 @@ async function unlockDatabase(db) {
 }
 
 async function initializeInstallation(db, orm, schema) {
-  const { settings, installationSecrets } = schema;
+  const { admins, settings, installationSecrets } = schema;
   const installation = await installationState(db);
-  if (installation.settings && installation.secrets) return;
-  if (installation.settings || installation.secrets) {
-    throw new Error('Installation data is missing. Restore the settings and installation_secrets tables from the same backup.');
+  if (installation.settings && installation.secrets && installation.admin) return;
+  if (installation.settings || installation.secrets || installation.admin) {
+    throw new Error('Installation data is missing. Restore the settings, installation_secrets and admins tables from the same backup.');
   }
   try {
     await orm.transaction(async tx => {
+      await tx.insert(admins).values({ id: 1, webauthnUserHandle: randomBytes(32) });
       await tx.insert(settings).values({ id: 1 });
       await tx.insert(installationSecrets).values({ id: 1, buildSecret: opaque(), totpEncryptionKey: randomBytes(32) });
     });

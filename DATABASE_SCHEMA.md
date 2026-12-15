@@ -2,8 +2,7 @@
 
 MySQL (InnoDB), PostgreSQL and Cloudflare D1 (SQLite) implement the same logical schema.
 The wire format is defined in [APIS.md](APIS.md).
-The installation owns one blogroll, one set of webhook settings and at most one admin account.
-Removing the account resets access and preserves the blogroll and deployment settings.
+The installation owns one blogroll, one set of webhook settings and one administrator identity seeded at installation.
 
 ## Types and ownership
 
@@ -35,6 +34,7 @@ D1 represents generated IDs as SQLite `INTEGER PRIMARY KEY AUTOINCREMENT`, text 
 | `site_url`         | URL, up to 2048 bytes      | Identity is the entire case-sensitive UTF-8 byte sequence. API `siteUrl`. |
 | `favicon_url`      | URL, up to 2048 bytes      | Case-sensitive and may be empty. Multiple sites may share it. API `faviconUrl`.            |
 | `is_approved`      | Boolean                    | Default `false`. Preserved through delete and restore.                                            |
+| `created_at`       | UTC instant                | Time of public submission or import. Preserved through moderation. |
 | `deleted_at`       | UTC instant, nullable      | Default `NULL`. Set once on transition to trash.                                                  |
 
 Public submissions store the full WHATWG `url.href` for both URL fields and cap names at 20 Unicode code points and descriptions at 100. Admin imports keep the source addresses and optional fields.
@@ -78,14 +78,7 @@ At this project's scale, paginated substring search can scan matching rows.
   Restore clears only `deleted_at`.
   Restoring a formerly pending row returns it to review.
   Restoring a formerly approved row republishes it.
-- A row is recoverable while `now < deleted_at + 30 days`.
-  Capture one UTC cutoff per operation.
-  At or after the deadline the row drops out of management views and cannot be restored, even if cleanup has not run yet.
-- Run a recurring, retryable hard delete for rows with `deleted_at <= now - 30 days`.
-  Docker can schedule a service task.
-  Serverless adapters use a scheduled invocation.
-  The full URL stays reserved until physical removal.
-  Purging trash cannot change the published list.
+- Keep deleted rows indefinitely. The owner can permanently delete rows from the trash in one atomic operation. The full URL stays reserved until physical removal. Purging trash preserves the published-list revision.
 - Lock targeted rows in a consistent ID order and validate them in the same transaction as a single or bulk change.
   Derive `changedCount` and `approvedListChanged` from their actual before/after state.
   A failed batch rolls back all row changes and the cache revision together.
@@ -95,7 +88,6 @@ At this project's scale, paginated substring search can scan matching rows.
 | Column             | Type           | Constraints and meaning                                         |
 |--------------------|----------------|-----------------------------------------------------------------|
 | `id`               | Small integer  | Primary key constrained to `1`. Seed this row during migration. |
-| `webhooks_enabled` | Boolean        | Default `false`. Global deployment switch.                      |
 | `sites_revision`   | 64-bit integer | Nonnegative, default `0`. Version of the published list.        |
 
 Increment `sites_revision` once in the site transaction if its published membership changes.
@@ -127,16 +119,10 @@ Read the committed build secret on each authenticated-list request before consul
 
 | Column                 | Type                       | Constraints and meaning                                               |
 |------------------------|----------------------------|-----------------------------------------------------------------------|
-| `id`                   | Small integer              | Primary key constrained to `1`. An empty table opens registration.    |
-| `username`             | Text, up to 64 code points | Nonempty, trimmed, case-sensitive.                                    |
-| `password_hash`        | Text                       | Encoded Argon2id hash including salt, parameters and version.         |
-| `webauthn_user_handle` | 32 bytes                   | Random, unique, generated afresh at registration. WebAuthn `user.id`. |
+| `id`                   | Small integer              | Primary key constrained to `1`. Seeded during installation.    |
+| `webauthn_user_handle` | 32 bytes                   | Random, unique, generated once at installation. WebAuthn `user.id`. |
 
-Registration inserts the fixed key in one transaction.
-A competing insert cannot create a second account.
-Map the occupied-account outcome to the registration route's `404`.
-For account recovery, deleting this row must cascade in the database even when the operator deletes it directly.
-A replacement account gets fresh credentials and no previous sessions.
+Migration initializes the fixed administrator ID and random user handle once. A missing identity on an initialized database fails readiness. Restore it from backup. The platform supplies the owner password.
 `sites`, `settings` and `webhooks` have no owner foreign key.
 
 ## `admin_sessions`
@@ -151,8 +137,7 @@ Return the raw token only in the cookie.
 Authenticate and extend only a row whose expiry is strictly after the current time.
 A concurrent request must never re-create a revoked session or shorten a newer expiry.
 Logout deletes the current row.
-A successful password change updates the hash and revokes every other session in one transaction.
-Keep the session that authorized the change.
+Rotating the platform password invalidates sessions issued with the previous password.
 Expired rows can be pruned independently of expiry enforcement.
 
 ## `admin_totp`
@@ -170,7 +155,7 @@ Accept a TOTP code only if its matched time step is newer than `last_used_step`.
 On password login, consume the step or replace the matched recovery code in the same transaction that creates the session.
 Two concurrent uses can succeed only once.
 Manual regeneration replaces the code.
-To disable TOTP, lock the active enrollment and verify the current authenticator code against its seed and `last_used_step`.
+To disable TOTP, lock the active enrollment and verify the supplied current platform password.
 Use the same transaction to delete the enrollment, its recovery code and any pending TOTP setup for the admin.
 If verification fails, preserve the enrollment and recovery code.
 
@@ -181,6 +166,7 @@ If verification fails, preserve the enrollment and recovery code.
 | `id`                              | Generated ID      | Primary key exposed to the settings page.                                      |
 | `admin_id`                        | Admin foreign key | Indexed. Each admin may register several credentials.                          |
 | `name`                            | Text              | Nonempty display label.                                                        |
+| `registered_at`                   | UTC instant       | Time of verified enrollment. Preserved through renaming. |
 | `credential_id`                   | Binary data       | Full WebAuthn credential ID, up to 1023 bytes. Unique across credentials.      |
 | `public_key`                      | Binary data       | Credential public key with its COSE algorithm.                                 |
 | `sign_count`                      | 64-bit integer    | Nonnegative authenticator signature counter. Zero is valid.                    |
@@ -229,8 +215,7 @@ Delete expired flows during maintenance.
 | `name` | Text         | Nonempty display label.                                                                                              |
 | `url`  | Text         | Complete case-sensitive HTTPS deployment URL, including any provider token. Restrict access to server-side dispatch. |
 
-The global switch lives in `settings`.
-Changing it preserves the configured targets.
+Every configured target participates in deployment.
 The API derives the display hostname from `url`.
 Removing a target deletes its row.
 Read the current set of targets for every deployment request, including retries.
@@ -252,15 +237,15 @@ pnpm --dir packages/server exec drizzle-kit generate --config=drizzle.d1.config.
 1. Resolve the dialect and connection details from the connection string or database-prefixed environment variables.
    Fail startup when supplied values conflict or identify different engines.
    Open the selected adapter and use a pool where the runtime supports it.
-2. Run `db:migrate` over a direct database connection. A database-level lock serializes concurrent runs. Drizzle applies committed migrations in order and records completed migrations in its own ledger. Use an empty database for the first Drizzle release. A database with legacy project tables is rejected and left intact.
-3. PostgreSQL applies DDL transactionally. MySQL DDL can commit implicitly. A resumed migration verifies previously created objects before continuing, and a conflicting definition stops the migration. Before serving requests, the application checks the migration ledger and the singleton settings and installation rows.
+2. Run `db:migrate` over a direct database connection. A database-level lock serializes concurrent runs. Drizzle applies committed migrations in order and records completed migrations in its own ledger. Use an empty database for this admin portal release. Previous installation histories are incompatible. A database with legacy project tables is rejected and left intact.
+3. PostgreSQL applies DDL transactionally. MySQL DDL can commit implicitly. A resumed migration verifies previously created objects before continuing, and a conflicting definition stops the migration. Before serving requests, the application checks the migration ledger and the singleton settings, administrator and installation rows.
    [MySQL implicit commits](https://dev.mysql.com/doc/refman/8.4/en/implicit-commit.html)
-4. Run retention and expiry cleanup independently of schema migration.
+4. Run session and flow expiry cleanup independently of schema migration.
    Docker and local Node apply migrations by default. Vercel uses `DATABASE_URL` for production migrations and at runtime.
 
 ### Cloudflare D1
 
-Start from an empty D1 database. Wrangler applies the committed migrations and records them in `d1_migrations`. The baseline inserts the singleton settings and generates independent installation keys in the database. Repeating migration does not replace those keys. The Worker checks the migration history and required singleton rows before handling application traffic. Production and preview use separate databases.
+Start from an empty D1 database. Wrangler applies the committed migrations and records them in `d1_migrations`. The baseline inserts the singleton settings and administrator, generates a random WebAuthn handle and creates independent installation keys in the database. Repeating migration does not replace those keys. The Worker checks the migration history and required singleton rows before handling application traffic. Production and preview use separate databases.
 
 D1 reads from the original binding to observe current credentials and build keys on the primary. Dependent writes use atomic batches. D1's `settings.admin_revision` detects concurrent admin changes, and a checked write to `d1_assert` aborts the batch if a precondition fails. When the predicate holds, the guard inserts no row. Moderation passes the complete list of IDs through SQLite `json_each`, so the number of IDs is independent of the bound-variable limit.
 

@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "8a1da0c2-4a53-43b1-bfaf-06bb999079a9",
+  "id": "61908a52-d361-4c51-8ba7-b3f36a0319bd",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "tables": {
     "admin_sessions": {
@@ -131,20 +131,6 @@
           "notNull": true,
           "autoincrement": false
         },
-        "username": {
-          "name": "username",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "password_hash": {
-          "name": "password_hash",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
         "webauthn_user_handle": {
           "name": "webauthn_user_handle",
           "type": "blob",
@@ -169,10 +155,6 @@
         "admins_id_check": {
           "name": "admins_id_check",
           "value": "id = 1"
-        },
-        "admins_username_check": {
-          "name": "admins_username_check",
-          "value": "length(username) BETWEEN 1 AND 64 AND username = trim(username)"
         },
         "admins_webauthn_user_handle_check": {
           "name": "admins_webauthn_user_handle_check",
@@ -399,6 +381,14 @@
           "notNull": true,
           "autoincrement": false
         },
+        "registered_at": {
+          "name": "registered_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(CAST(round(unixepoch('subsec') * 1000) AS INTEGER))"
+        },
         "credential_id": {
           "name": "credential_id",
           "type": "blob",
@@ -516,14 +506,6 @@
           "notNull": true,
           "autoincrement": false
         },
-        "webhooks_enabled": {
-          "name": "webhooks_enabled",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": false
-        },
         "admin_revision": {
           "name": "admin_revision",
           "type": "integer",
@@ -549,10 +531,6 @@
         "settings_admin_revision_check": {
           "name": "settings_admin_revision_check",
           "value": "admin_revision >= 0"
-        },
-        "settings_enabled_check": {
-          "name": "settings_enabled_check",
-          "value": "webhooks_enabled IN (0, 1)"
         },
         "settings_id_check": {
           "name": "settings_id_check",
@@ -610,6 +588,14 @@
           "autoincrement": false,
           "default": false
         },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(CAST(round(unixepoch('subsec') * 1000) AS INTEGER))"
+        },
         "deleted_at": {
           "name": "deleted_at",
           "type": "integer",
@@ -642,11 +628,11 @@
       "checkConstraints": {
         "sites_site_name_check": {
           "name": "sites_site_name_check",
-          "value": "length(\"sites\".\"site_name\") BETWEEN 1 AND 20 AND \"sites\".\"site_name\" = trim(\"sites\".\"site_name\")\n    AND instr(\"sites\".\"site_name\", char(0)) = 0 AND instr(\"sites\".\"site_name\", char(10)) = 0 AND instr(\"sites\".\"site_name\", char(13)) = 0\n    AND instr(\"sites\".\"site_name\", char(8232)) = 0 AND instr(\"sites\".\"site_name\", char(8233)) = 0"
+          "value": "length(\"sites\".\"site_name\") > 0 AND \"sites\".\"site_name\" = trim(\"sites\".\"site_name\")\n    AND instr(\"sites\".\"site_name\", char(0)) = 0 AND instr(\"sites\".\"site_name\", char(10)) = 0 AND instr(\"sites\".\"site_name\", char(13)) = 0\n    AND instr(\"sites\".\"site_name\", char(8232)) = 0 AND instr(\"sites\".\"site_name\", char(8233)) = 0"
         },
         "sites_site_description_check": {
           "name": "sites_site_description_check",
-          "value": "length(\"sites\".\"site_description\") BETWEEN 1 AND 20 AND \"sites\".\"site_description\" = trim(\"sites\".\"site_description\")\n    AND instr(\"sites\".\"site_description\", char(0)) = 0 AND instr(\"sites\".\"site_description\", char(10)) = 0 AND instr(\"sites\".\"site_description\", char(13)) = 0\n    AND instr(\"sites\".\"site_description\", char(8232)) = 0 AND instr(\"sites\".\"site_description\", char(8233)) = 0"
+          "value": "\"sites\".\"site_description\" = trim(\"sites\".\"site_description\")\n    AND instr(\"sites\".\"site_description\", char(0)) = 0 AND instr(\"sites\".\"site_description\", char(10)) = 0 AND instr(\"sites\".\"site_description\", char(13)) = 0\n    AND instr(\"sites\".\"site_description\", char(8232)) = 0 AND instr(\"sites\".\"site_description\", char(8233)) = 0"
         },
         "sites_site_url_check": {
           "name": "sites_site_url_check",

@@ -1,12 +1,9 @@
 CREATE TABLE IF NOT EXISTS `admins` (
 	`id` smallint NOT NULL,
-	`username` varchar(64) COLLATE utf8mb4_0900_bin NOT NULL,
-	`password_hash` text NOT NULL,
 	`webauthn_user_handle` varbinary(32) NOT NULL,
 	CONSTRAINT `admins_id` PRIMARY KEY(`id`),
 	CONSTRAINT `admins_webauthn_user_handle_unique` UNIQUE(`webauthn_user_handle`),
 	CONSTRAINT `admins_id_check` CHECK(id = 1),
-	CONSTRAINT `admins_username_check` CHECK(char_length(`username`) > 0 AND char_length(`username`) = char_length(trim(`username`))),
 	CONSTRAINT `admins_webauthn_user_handle_check` CHECK(octet_length(`webauthn_user_handle`) = 32)
 ) ENGINE=InnoDB ROW_FORMAT=DYNAMIC DEFAULT CHARSET=utf8mb4;
 --> statement-breakpoint
@@ -67,6 +64,7 @@ CREATE TABLE IF NOT EXISTS `passkeys` (
 	`id` int AUTO_INCREMENT NOT NULL,
 	`admin_id` smallint NOT NULL,
 	`name` text NOT NULL,
+	`registered_at` datetime(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
 	`credential_id` varbinary(1023) NOT NULL,
 	`public_key` blob NOT NULL,
 	`sign_count` bigint NOT NULL,
@@ -88,28 +86,27 @@ CREATE TABLE IF NOT EXISTS `passkeys` (
 --> statement-breakpoint
 CREATE TABLE IF NOT EXISTS `settings` (
 	`id` smallint NOT NULL,
-	`webhooks_enabled` boolean NOT NULL DEFAULT false,
 	`sites_revision` bigint NOT NULL DEFAULT 0,
 	CONSTRAINT `settings_id` PRIMARY KEY(`id`),
 	CONSTRAINT `settings_id_check` CHECK(id = 1),
-	CONSTRAINT `settings_sites_revision_check` CHECK(sites_revision >= 0),
-	CONSTRAINT `settings_webhooks_enabled_check` CHECK(`webhooks_enabled` IN (TRUE, FALSE))
+	CONSTRAINT `settings_sites_revision_check` CHECK(sites_revision >= 0)
 ) ENGINE=InnoDB ROW_FORMAT=DYNAMIC DEFAULT CHARSET=utf8mb4;
 --> statement-breakpoint
 CREATE TABLE IF NOT EXISTS `sites` (
 	`id` int AUTO_INCREMENT NOT NULL,
-	`site_name` varchar(20) NOT NULL,
-	`site_description` varchar(20) NOT NULL,
+	`site_name` mediumtext NOT NULL,
+	`site_description` mediumtext NOT NULL,
 	`site_url` varbinary(2048) NOT NULL,
 	`favicon_url` varbinary(2048) NOT NULL,
 	`is_approved` boolean NOT NULL DEFAULT false,
+	`created_at` datetime(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
 	`deleted_at` datetime(6),
 	CONSTRAINT `sites_id` PRIMARY KEY(`id`),
 	CONSTRAINT `sites_site_url_key` UNIQUE(`site_url`),
 	CONSTRAINT `sites_site_name_check` CHECK(char_length(`site_name`) > 0 AND char_length(`site_name`) = char_length(trim(`site_name`))
     AND position(CONVERT(X'0a' USING utf8mb4) IN `site_name`) = 0 AND position(CONVERT(X'0d' USING utf8mb4) IN `site_name`) = 0
     AND position(CONVERT(X'e280a8' USING utf8mb4) IN `site_name`) = 0 AND position(CONVERT(X'e280a9' USING utf8mb4) IN `site_name`) = 0),
-	CONSTRAINT `sites_site_description_check` CHECK(char_length(`site_description`) > 0 AND char_length(`site_description`) = char_length(trim(`site_description`))
+	CONSTRAINT `sites_site_description_check` CHECK(char_length(`site_description`) = char_length(trim(`site_description`))
     AND position(CONVERT(X'0a' USING utf8mb4) IN `site_description`) = 0 AND position(CONVERT(X'0d' USING utf8mb4) IN `site_description`) = 0
     AND position(CONVERT(X'e280a8' USING utf8mb4) IN `site_description`) = 0 AND position(CONVERT(X'e280a9' USING utf8mb4) IN `site_description`) = 0),
 	CONSTRAINT `sites_is_approved_check` CHECK(`is_approved` IN (TRUE, FALSE)),

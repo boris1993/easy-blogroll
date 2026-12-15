@@ -1,7 +1,7 @@
 {
   "version": "5",
   "dialect": "mysql",
-  "id": "04873fdb-f903-436d-b519-3d68f6edf019",
+  "id": "94a8d541-5a05-4c97-ad72-826c7eb9a9ee",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "tables": {
     "admin_sessions": {
@@ -145,20 +145,6 @@
           "notNull": true,
           "autoincrement": false
         },
-        "username": {
-          "name": "username",
-          "type": "varchar(64) COLLATE utf8mb4_0900_bin",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "password_hash": {
-          "name": "password_hash",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
         "webauthn_user_handle": {
           "name": "webauthn_user_handle",
           "type": "varbinary(32)",
@@ -189,10 +175,6 @@
         "admins_id_check": {
           "name": "admins_id_check",
           "value": "id = 1"
-        },
-        "admins_username_check": {
-          "name": "admins_username_check",
-          "value": "char_length(`username`) > 0 AND char_length(`username`) = char_length(trim(`username`))"
         },
         "admins_webauthn_user_handle_check": {
           "name": "admins_webauthn_user_handle_check",
@@ -411,6 +393,14 @@
           "notNull": true,
           "autoincrement": false
         },
+        "registered_at": {
+          "name": "registered_at",
+          "type": "datetime(6)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "CURRENT_TIMESTAMP(6)"
+        },
         "credential_id": {
           "name": "credential_id",
           "type": "varbinary(1023)",
@@ -539,14 +529,6 @@
           "notNull": true,
           "autoincrement": false
         },
-        "webhooks_enabled": {
-          "name": "webhooks_enabled",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": false
-        },
         "sites_revision": {
           "name": "sites_revision",
           "type": "bigint",
@@ -575,10 +557,6 @@
         "settings_sites_revision_check": {
           "name": "settings_sites_revision_check",
           "value": "sites_revision >= 0"
-        },
-        "settings_webhooks_enabled_check": {
-          "name": "settings_webhooks_enabled_check",
-          "value": "`webhooks_enabled` IN (TRUE, FALSE)"
         }
       }
     },
@@ -594,14 +572,14 @@
         },
         "site_name": {
           "name": "site_name",
-          "type": "varchar(20)",
+          "type": "mediumtext",
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false
         },
         "site_description": {
           "name": "site_description",
-          "type": "varchar(20)",
+          "type": "mediumtext",
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false
@@ -627,6 +605,14 @@
           "notNull": true,
           "autoincrement": false,
           "default": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "datetime(6)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "CURRENT_TIMESTAMP(6)"
         },
         "deleted_at": {
           "name": "deleted_at",
@@ -671,7 +657,7 @@
         },
         "sites_site_description_check": {
           "name": "sites_site_description_check",
-          "value": "char_length(`site_description`) > 0 AND char_length(`site_description`) = char_length(trim(`site_description`))\n    AND position(CONVERT(X'0a' USING utf8mb4) IN `site_description`) = 0 AND position(CONVERT(X'0d' USING utf8mb4) IN `site_description`) = 0\n    AND position(CONVERT(X'e280a8' USING utf8mb4) IN `site_description`) = 0 AND position(CONVERT(X'e280a9' USING utf8mb4) IN `site_description`) = 0"
+          "value": "char_length(`site_description`) = char_length(trim(`site_description`))\n    AND position(CONVERT(X'0a' USING utf8mb4) IN `site_description`) = 0 AND position(CONVERT(X'0d' USING utf8mb4) IN `site_description`) = 0\n    AND position(CONVERT(X'e280a8' USING utf8mb4) IN `site_description`) = 0 AND position(CONVERT(X'e280a9' USING utf8mb4) IN `site_description`) = 0"
         },
         "sites_is_approved_check": {
           "name": "sites_is_approved_check",
