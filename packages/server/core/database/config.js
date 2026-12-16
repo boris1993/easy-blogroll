@@ -46,11 +46,10 @@ export function databaseConfig(env) {
 
   for (const [engine, { prefix, fields }] of Object.entries(ENGINES)) {
     for (const [key, field] of Object.entries(fields)) {
-      for (const name of [`${prefix}_${key}`, `${prefix}_DB_${key}`]) {
-        if (env[name] === undefined) continue;
-        select(engine);
-        assign(field, env[name]);
-      }
+      const value = env[`${prefix}_${key}`];
+      if (value === undefined) continue;
+      select(engine);
+      assign(field, value);
     }
   }
   if (!options.host || !options.database || !options.user) throw new Error('Database host, schema and user are required');
