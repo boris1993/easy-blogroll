@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { startServer } from '../../index.js';
+import { testAuthenticator } from '../../test-support/authenticator.js';
 import { freshPostgresSchemas } from '../../test-support/database.js';
 
 const postgres = { skip: !process.env.TEST_PG_URL && 'set TEST_PG_URL' };
@@ -108,4 +109,52 @@ test('PostgreSQL isolates submissions, moderation and published lists for identi
     await a.admin('PATCH', '/site/restore/1');
     await check('pending', 'approved', 'approved');
   }, { fetch: async () => Response.json({ success: true, action: 'blogroll_submit' }) });
+});
+
+test('PostgreSQL isolates owner identities, sessions and passkeys across schemas on the same RP', postgres, async t => {
+  const environments = await freshPostgresSchemas(t);
+  await withServers(environments, async instances => {
+    const owners = [];
+    for (const { base, db } of instances) {
+      // Use one WebAuthn RP so a different hostname cannot account for rejection.
+      const instance = { base: base.replace('127.0.0.1', 'localhost') };
+      const { cookie, admin } = await login(instance);
+      const { flowId, publicKey } = await admin('POST', '/passkeys/options', {});
+      const [{ webauthn_user_handle: handle }] = await db.query('SELECT webauthn_user_handle FROM admins WHERE id = 1');
+      assert.equal(publicKey.user.id, handle.toString('base64url'));
+      assert.deepEqual(publicKey.excludeCredentials, []);
+      const device = testAuthenticator(instance.base);
+      const key = await admin('POST', '/passkeys', {
+        flowId, credential: device.enroll(publicKey), name: 'Device ' + owners.length,
+      }, 201);
+      assert.equal(key.id, 1);
+      owners.push({ instance, cookie, admin, device, key, userId: publicKey.user.id });
+    }
+    assert.equal(new Set(owners.map(owner => owner.userId)).size, 3);
+
+    for (const owner of owners) {
+      assert.deepEqual(await owner.admin('GET', '/passkeys'), [owner.key]);
+      for (const other of owners) {
+        const same = owner === other;
+        await request(owner.instance, 'GET', '/api/admin/v1/session', undefined, other.cookie, same ? 204 : 401);
+        const options = await request(owner.instance, 'POST', '/api/v1/login/passkey/options', {});
+        const { flowId, publicKey } = await options.json();
+        const binding = options.headers.getSetCookie()[0].split(';')[0];
+        // Sign the destination's challenge with its expected handle to isolate credential lookup.
+        const response = await request(owner.instance, 'POST', '/api/v1/login', {
+          method: 'passkey', flowId, credential: other.device.authenticate(publicKey, owner.userId),
+        }, binding, same ? 200 : 401);
+        const result = await response.json();
+        if (same) assert.deepEqual(result, { recoveryCodeRotated: false });
+        else assert.equal(result.error.code, 'INVALID_CREDENTIALS');
+      }
+    }
+
+    const [shared, a, b] = owners;
+    await request(a.instance, 'DELETE', '/api/admin/v1/passkeys/1', undefined, a.cookie, 204);
+    assert.deepEqual(await a.admin('GET', '/passkeys'), []);
+    await request(a.instance, 'POST', '/api/v1/logout', undefined, a.cookie, 204);
+    await request(a.instance, 'GET', '/api/admin/v1/session', undefined, a.cookie, 401);
+    for (const owner of [shared, b]) assert.deepEqual(await owner.admin('GET', '/passkeys'), [owner.key]);
+  });
 });
