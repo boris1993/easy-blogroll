@@ -7,7 +7,7 @@ import { drizzle as postgresDrizzle } from 'drizzle-orm/node-postgres';
 import * as mysqlSchema from './mysql-schema.js';
 import * as postgresSchema from './postgres-schema.js';
 
-export function openDatabase({ dialect, options }, { onPool } = {}) {
+export function openDatabase({ dialect, options, schemaName }, { onPool } = {}) {
   const isMysql = dialect === 'mysql';
   const schema = isMysql ? mysqlSchema : postgresSchema;
   const pool = isMysql
@@ -50,13 +50,14 @@ export function openDatabase({ dialect, options }, { onPool } = {}) {
       const orm = isMysql
         ? mysqlDrizzle({ client: connection })
         : postgresDrizzle({ client: connection });
-      return await work({ dialect, schema, orm, connection, query });
+      return await work({ dialect, schemaName, schema, orm, connection, query });
     } finally {
       connection.release();
     }
   }
   return {
     dialect,
+    schemaName,
     withConnection,
     transaction: work => withConnection(db =>
       db.orm.transaction(orm => work({ ...db, orm }))),
