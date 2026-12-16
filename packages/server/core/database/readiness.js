@@ -17,10 +17,14 @@ export function projectTables(dialect) {
   return Object.values(schemas[dialect]).map(getTableName);
 }
 
-export function ledgerName(db) {
+function tableName(db, name) {
   return db.dialect === 'postgres'
-    ? `${pg.escapeIdentifier(db.schemaName)}.${pg.escapeIdentifier(migrationLedger)}`
-    : migrationLedger;
+    ? `${pg.escapeIdentifier(db.schemaName)}.${pg.escapeIdentifier(name)}`
+    : name;
+}
+
+export function ledgerName(db) {
+  return tableName(db, migrationLedger);
 }
 
 export async function listTables(db) {
@@ -39,9 +43,9 @@ export function migrationHistory(db) {
 }
 
 export async function installationState(db) {
-  const [row] = await db.query(`SELECT (SELECT id FROM settings WHERE id = 1) AS settings_id,
-    (SELECT id FROM admins WHERE id = 1) AS admin_id,
-    (SELECT id FROM installation_secrets WHERE id = 1) AS installation_id`);
+  const [row] = await db.query(`SELECT (SELECT id FROM ${tableName(db, 'settings')} WHERE id = 1) AS settings_id,
+    (SELECT id FROM ${tableName(db, 'admins')} WHERE id = 1) AS admin_id,
+    (SELECT id FROM ${tableName(db, 'installation_secrets')} WHERE id = 1) AS installation_id`);
   return { admin: row.admin_id === 1, settings: row.settings_id === 1, secrets: row.installation_id === 1 };
 }
 
