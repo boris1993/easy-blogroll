@@ -51,3 +51,32 @@ test('PostgreSQL never falls back to public when the configured schema or table 
     await database.close();
   }
 });
+
+test('PostgreSQL reapplies the configured schema and UTC after replacing a pooled connection', {
+  skip: !process.env.TEST_PG_URL && 'set TEST_PG_URL',
+}, async t => {
+  const { env, root } = await freshDatabase(t, process.env.TEST_PG_URL);
+  const name = new URL(env.DATABASE_URL).pathname.slice(1);
+  await root.query(`ALTER DATABASE ${name} SET timezone = 'Asia/Shanghai'`);
+  let pool;
+  const database = openDatabase(databaseConfig({ ...env, PG_SCHEMA: 'blogroll' }), {
+    onPool(value) { pool = value; },
+  });
+  try {
+    await database.query('CREATE SCHEMA blogroll');
+    const statement = `SELECT pg_backend_pid() AS pid, current_schema() AS schema,
+      current_setting('TimeZone') AS zone`;
+    const [before] = await database.query(statement);
+    const client = await pool.connect();
+    client.release(true);
+    const [after] = await database.query(statement);
+
+    assert.notEqual(after.pid, before.pid);
+    for (const session of [before, after]) {
+      assert.equal(session.schema, 'blogroll');
+      assert.equal(session.zone, 'UTC');
+    }
+  } finally {
+    await database.close();
+  }
+});
