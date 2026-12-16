@@ -99,6 +99,32 @@ test('MYSQL_SCHEMA neither supplies a database name nor selects MySQL', () => {
   }
 });
 
+test('complete MySQL and PostgreSQL settings work independently and reject mixed engines', () => {
+  const mysql = {
+    MYSQL_HOST: 'db', MYSQL_PORT: '3308', MYSQL_USER: 'owner', MYSQL_PASSWORD: 'p@ss', MYSQL_DATABASE: 'app',
+  };
+  const postgres = {
+    PG_HOST: 'db', PG_PORT: '5433', PG_USER: 'owner', PG_PASSWORD: 'p@ss', PG_DATABASE: 'app', PG_SCHEMA: 'links',
+  };
+  const options = { host: 'db', user: 'owner', password: 'p@ss', database: 'app' };
+  assert.deepEqual(databaseConfig(mysql), { dialect: 'mysql', options: { ...options, port: 3308 } });
+  assert.deepEqual(databaseConfig(postgres), {
+    dialect: 'postgres', schemaName: 'links', options: { ...options, port: 5433 },
+  });
+  assert.throws(() => databaseConfig({ ...mysql, ...postgres }), /Conflicting database engines/);
+});
+
+test('both engines reject each conflicting URL and environment field', () => {
+  for (const [prefix, protocol] of [['MYSQL', 'mysql'], ['PG', 'postgresql']]) {
+    const DATABASE_URL = `${protocol}://owner:p%40ss@db:1234/app`;
+    for (const field of ['host', 'port', 'user', 'password', 'database']) {
+      const key = `${prefix}_${field.toUpperCase()}`;
+      const env = { DATABASE_URL, [key]: field === 'port' ? '5678' : 'other' };
+      assert.throws(() => databaseConfig(env), new RegExp(`Conflicting database ${field}`), key);
+    }
+  }
+});
+
 test('legacy MYSQL_DB_* and PG_DB_* variables are ignored', () => {
   for (const prefix of ['MYSQL', 'PG']) {
     const legacy = {
@@ -110,8 +136,13 @@ test('legacy MYSQL_DB_* and PG_DB_* variables are ignored', () => {
       [`${prefix}_DB_PORT`]: '3307',
     };
     assert.throws(() => databaseConfig(legacy), /required/);
-    for (const DATABASE_URL of ['mysql://owner@db/app', 'postgres://owner@db/app']) {
-      assert.deepEqual(databaseConfig({ DATABASE_URL, ...legacy }), databaseConfig({ DATABASE_URL }));
+    for (const env of [
+      { DATABASE_URL: 'mysql://owner@db/app' },
+      { DATABASE_URL: 'postgres://owner@db/app' },
+      { MYSQL_HOST: 'db', MYSQL_USER: 'owner', MYSQL_DATABASE: 'app' },
+      { PG_HOST: 'db', PG_USER: 'owner', PG_DATABASE: 'app', PG_SCHEMA: 'links' },
+    ]) {
+      assert.deepEqual(databaseConfig({ ...env, ...legacy }), databaseConfig(env));
     }
   }
 });
