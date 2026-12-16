@@ -35,6 +35,25 @@ test('PG_SCHEMA selects PostgreSQL independently of the required database name',
   assert.throws(() => databaseConfig({ DATABASE_URL: 'mysql://owner@db/app', PG_SCHEMA: 'links' }), /Conflicting database engines/);
 });
 
+test('PostgreSQL URL schema is decoded separately from driver options and works with TLS', () => {
+  for (const config of [
+    { DATABASE_URL: 'postgres://owner@db/app?schema=blog%5Flinks&sslmode=require' },
+    { DATABASE_URL: 'postgresql://owner@db/app?sslmode=verify-full&schema=blog_links', PG_SCHEMA: 'blog_links' },
+  ]) {
+    assert.deepEqual(databaseConfig(config), {
+      dialect: 'postgres', schemaName: 'blog_links',
+      options: { host: 'db', user: 'owner', database: 'app', ssl: { rejectUnauthorized: true } },
+    });
+  }
+});
+
+test('URL schema rejects conflicting values and is unavailable for MySQL', () => {
+  const DATABASE_URL = 'postgres://owner@db/app?schema=links';
+  assert.throws(() => databaseConfig({ DATABASE_URL, PG_SCHEMA: 'other' }), /Conflicting database schema/);
+  assert.throws(() => databaseConfig({ DATABASE_URL: DATABASE_URL + '&schema=other' }), /Conflicting database schema/);
+  assert.throws(() => databaseConfig({ DATABASE_URL: 'mysql://owner@db/app?schema=links' }), /Unsupported database URL option/);
+});
+
 test('MYSQL_SCHEMA neither supplies a database name nor selects MySQL', () => {
   const env = { MYSQL_HOST: 'db', MYSQL_USER: 'owner', MYSQL_SCHEMA: 'old' };
   assert.throws(() => databaseConfig(env), /database name/);

@@ -8,6 +8,7 @@ const ENGINES = {
 
 export function databaseConfig(env) {
   let dialect;
+  let schemaName = env.PG_SCHEMA;
   const options = {};
 
   function select(engine) {
@@ -32,6 +33,11 @@ export function databaseConfig(env) {
     select(engine);
     if (url.hash) throw new Error('Unexpected database URL fragment');
     for (const [name, value] of url.searchParams) {
+      if (engine === 'postgres' && name === 'schema') {
+        if (schemaName !== undefined && schemaName !== value) throw new Error('Conflicting database schema');
+        schemaName = value;
+        continue;
+      }
       if (name !== 'sslmode' || !['require', 'verify-full'].includes(value)) {
         throw new Error('Unsupported database URL option');
       }
@@ -52,7 +58,6 @@ export function databaseConfig(env) {
       assign(field, value);
     }
   }
-  const schemaName = env.PG_SCHEMA;
   if (schemaName !== undefined) select('postgres');
   if (!options.host || !options.database || !options.user) throw new Error('Database host, database name and user are required');
   // A cold caching_sha2_password login needs the server's RSA key without TLS.
