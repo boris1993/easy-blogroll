@@ -27,19 +27,19 @@ Fresh installs only. Use one new agent per task, in order. Record verification a
 
 ### Migrations
 
-- [ ] DB-16 Regenerate PostgreSQL baseline and metadata. **In progress**
-- [ ] DB-17 Remove fixed public foreign key references.
-- [ ] DB-18 Guard migration SQL against fixed schemas.
-- [ ] DB-19 Create missing schema during migration.
-- [ ] DB-20 Store migration ledger in application schema.
-- [ ] DB-21 Scope history reads and validation.
-- [ ] DB-22 Scope migration lock.
-- [ ] DB-23 Test fresh installation, repeats and failure recovery.
-- [ ] DB-24 Check foreign key namespaces.
+- [x] DB-16 Regenerate PostgreSQL baseline and metadata. 4549392, no regeneration drift, 6/6 startup and history tests.
+- [x] DB-17 Remove fixed public foreign key references. 2c6b897, 6 local foreign keys, violation and cascade checked in public and select.
+- [x] DB-18 Guard migration SQL against fixed schemas. 3d7c340, 2 static tests.
+- [x] DB-19 Create missing schema during migration. 934027c, 4 live checks including mismatched search path.
+- [x] DB-20 Store migration ledger in application schema. 34a57f3, 6 startup/history tests plus links, public and drizzle coexistence.
+- [x] DB-21 Scope history reads and validation. 93427ef, 7/7 history and startup tests on both engines.
+- [x] DB-22 Scope migration lock. 6dc2beb, 4 startup tests plus lock exclusion, independence and release.
+- [x] DB-23 Test fresh installation, repeats and failure recovery. 34ec770, 4/4 checks including DDL rollback and retry.
+- [x] DB-24 Check foreign key namespaces. ccddc2a, 5/5 tests, all six foreign keys verified. Review: 8a78ef0 guards quoted search_path, 6/6 tests passed.
 
 ### Readiness
 
-- [ ] DB-25 Scope table checks.
+- [ ] DB-25 Scope table checks. **In progress**
 - [ ] DB-26 Scope ledger checks.
 - [ ] DB-27 Scope installation checks.
 - [ ] DB-28 Reject incompatible tables without data loss.
