@@ -14,7 +14,7 @@ import * as postgresSchema from './postgres-schema.js';
 import { verifyInterruptedMysqlMigration } from './mysql-recovery.js';
 import {
   assertDatabaseReady, hasMigrationLedger, installationState, listTables, migrationHistory, migrationLedger,
-  postgresLedgerSchema, projectTables,
+  projectTables,
 } from './readiness.js';
 
 const legacyTables = new Set(['blogroll_schema_migrations', 'blogroll_migration_lock']);
@@ -74,7 +74,7 @@ export async function migrate(database) {
     const isMysql = db.dialect === 'mysql';
     const schema = isMysql ? mysqlSchema : postgresSchema;
     const migrationsFolder = fileURLToPath(new URL(`../../drizzle/${db.dialect}/`, import.meta.url));
-    const options = { migrationsFolder, migrationsTable: migrationLedger, migrationsSchema: postgresLedgerSchema };
+    const options = { migrationsFolder, migrationsTable: migrationLedger, migrationsSchema: db.schemaName };
     await lockDatabase(db);
     let migrationError;
     try {

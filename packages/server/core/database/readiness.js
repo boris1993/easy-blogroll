@@ -6,7 +6,6 @@ import postgresJournal from '../../drizzle/postgres/meta/_journal.json' with { t
 import * as mysqlSchema from './mysql-schema.js';
 import * as postgresSchema from './postgres-schema.js';
 
-export const postgresLedgerSchema = 'drizzle';
 export const migrationLedger = '__drizzle_migrations';
 
 const journals = { mysql: mysqlJournal, postgres: postgresJournal };
@@ -17,19 +16,18 @@ export function projectTables(dialect) {
   return Object.values(schemas[dialect]).map(getTableName);
 }
 
-export function ledgerName(dialect) {
-  return dialect === 'mysql' ? migrationLedger : `${postgresLedgerSchema}.${migrationLedger}`;
+export function ledgerName() {
+  return migrationLedger;
 }
 
 export async function listTables(db) {
   const mysql = db.dialect === 'mysql';
   return db.query(`SELECT table_name AS name, table_schema AS namespace FROM information_schema.tables
-    WHERE table_type = 'BASE TABLE' AND table_schema ${mysql ? '= DATABASE()' : "IN (current_schema(), 'drizzle')"}`);
+    WHERE table_type = 'BASE TABLE' AND table_schema = ${mysql ? 'DATABASE()' : 'current_schema()'}`);
 }
 
-export function hasMigrationLedger(dialect, tables) {
-  return tables.some(({ name, namespace }) =>
-    name === migrationLedger && (dialect === 'mysql' || namespace === postgresLedgerSchema));
+export function hasMigrationLedger(_dialect, tables) {
+  return tables.some(({ name }) => name === migrationLedger);
 }
 
 export function migrationHistory(db) {
@@ -53,7 +51,7 @@ export async function assertDatabaseReady(database) {
     throw new Error(`Database migrations are incomplete. ${retryInstruction}`);
   }
   for (const table of projectTables(dialect)) {
-    if (!tables.some(({ name, namespace }) => name === table && (dialect === 'mysql' || namespace !== postgresLedgerSchema))) {
+    if (!tables.some(({ name }) => name === table)) {
       throw new Error(`Required database table ${table} is missing. ${retryInstruction}`);
     }
   }
