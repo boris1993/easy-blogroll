@@ -1,6 +1,7 @@
 'use strict';
 
 import { getTableName } from 'drizzle-orm';
+import pg from 'pg';
 import mysqlJournal from '../../drizzle/mysql/meta/_journal.json' with { type: 'json' };
 import postgresJournal from '../../drizzle/postgres/meta/_journal.json' with { type: 'json' };
 import * as mysqlSchema from './mysql-schema.js';
@@ -16,8 +17,10 @@ export function projectTables(dialect) {
   return Object.values(schemas[dialect]).map(getTableName);
 }
 
-export function ledgerName() {
-  return migrationLedger;
+export function ledgerName(db) {
+  return db.dialect === 'postgres'
+    ? `${pg.escapeIdentifier(db.schemaName)}.${pg.escapeIdentifier(migrationLedger)}`
+    : migrationLedger;
 }
 
 export async function listTables(db) {
@@ -31,7 +34,7 @@ export function hasMigrationLedger(_dialect, tables) {
 }
 
 export function migrationHistory(db) {
-  return db.query(`SELECT hash, created_at FROM ${ledgerName(db.dialect)} ORDER BY created_at`);
+  return db.query(`SELECT hash, created_at FROM ${ledgerName(db)} ORDER BY created_at`);
 }
 
 export async function installationState(db) {
