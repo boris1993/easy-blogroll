@@ -11,7 +11,7 @@ import { freshDatabase } from '../../test-support/database.js';
 
 const migrations = new URL('../../drizzle/postgres/', import.meta.url);
 const qualifiedName = /(?:"(?:[^"]|"")+"|[a-z_][\w$]*)\s*\.\s*["a-z_]/i;
-const schemaCommand = /\b(?:(?:create|alter|drop|set)\s+schema|set\s+(?:(?:local|session)\s+)?search_path)\b/i;
+const schemaCommand = /\b(?:(?:create|alter|drop|set)\s+schema\b|set\s+(?:(?:local|session)\s+)?(?:search_path\b|"search_path"))/i;
 
 test('PostgreSQL migrations use the schema selected by the migration runner', () => {
   const files = readdirSync(migrations).filter(name => name.endsWith('.sql'));
@@ -28,6 +28,12 @@ test('the migration guard catches schema-qualified foreign key targets', () => {
   assert.match('REFERENCES "public"."admins"("id")', qualifiedName);
   assert.match('REFERENCES custom_schema . admins(id)', qualifiedName);
   assert.doesNotMatch('REFERENCES "admins"("id")', qualifiedName);
+});
+
+test('the migration guard catches quoted and unquoted search_path changes', () => {
+  assert.match('SET LOCAL "search_path" TO public', schemaCommand);
+  assert.match('SET SESSION search_path = public', schemaCommand);
+  assert.doesNotMatch('SET LOCAL "search_path_suffix" TO public', schemaCommand);
 });
 
 const live = { skip: !process.env.TEST_PG_URL && 'set TEST_PG_URL' };
