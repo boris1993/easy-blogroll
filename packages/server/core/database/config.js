@@ -51,5 +51,10 @@ export function databaseConfig(env) {
     }
   }
   if (!options.host || !options.database || !options.user) throw new Error('Database host, schema and user are required');
+  // A cold caching_sha2_password login needs the server's RSA key without TLS.
+  if (dialect === 'mysql' && env.NODE_ENV !== 'production' && !options.ssl
+    && ['localhost', '127.0.0.1', '::1'].includes(options.host)) {
+    options.allowPublicKeyRetrieval = true;
+  }
   return { dialect, options };
 }

@@ -21,10 +21,27 @@ test('prefixed connection settings and equivalent URL fields can be combined', (
   });
 });
 
+test('MySQL RSA key retrieval is limited to local development without TLS', () => {
+  for (const env of [
+    { DATABASE_URL: 'mysql://owner:pass@localhost/blogroll' },
+    { DATABASE_URL: 'mysql://owner@[::1]:3306/blogroll', NODE_ENV: 'development' },
+    { MYSQL_HOST: '127.0.0.1', MYSQL_USER: 'owner', MYSQL_DATABASE: 'blogroll' },
+  ]) assert.equal(databaseConfig(env).options.allowPublicKeyRetrieval, true);
+
+  for (const env of [
+    { DATABASE_URL: 'mysql://owner@localhost/blogroll', NODE_ENV: 'production' },
+    { DATABASE_URL: 'mysql://owner@localhost/blogroll?sslmode=verify-full' },
+    { DATABASE_URL: 'mysql://owner@localhost.example.com/blogroll' },
+    { DATABASE_URL: 'mysql://owner@192.168.1.1/blogroll' },
+    { DATABASE_URL: 'postgres://owner@localhost/blogroll' },
+  ]) assert.equal(databaseConfig(env).options.allowPublicKeyRetrieval, undefined);
+});
+
 test('rejects unsupported, ambiguous and incomplete database configuration before startup', () => {
   for (const env of [
     {}, { DATABASE_URL: 'invalid' }, { DATABASE_URL: 'file:///db' }, { PG_DB_PORT: '2.5' }, { MYSQL_HOST: 'db', PG_DB_USER: 'u' },
     { DATABASE_URL: 'mysql://u@db/app', MYSQL_DATABASE: 'other' },
+    { DATABASE_URL: 'mysql://u@db/app?allowPublicKeyRetrieval=true' },
     { DATABASE_URL: 'postgres://u@db/app?sslmode=disable' }, { DATABASE_URL: 'mysql://u@db/app#fragment' },
   ]) assert.throws(() => databaseConfig(env));
 });

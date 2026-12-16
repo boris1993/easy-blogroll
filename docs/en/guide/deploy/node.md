@@ -12,6 +12,8 @@ export BLOGROLL_ADMIN_PASSWORD='replace-with-a-unique-password'
 export TURNSTILE_SECRET_KEY='your-turnstile-secret'
 ```
 
+For local MySQL, use `mysql://user:password@localhost/blogroll`. When `NODE_ENV` is unset or differs from `production`, the driver can request the RSA public key without TLS only for `localhost`, `127.0.0.1` and `::1`. For remote databases or forwarded ports, use `?sslmode=verify-full` with a trusted certificate.
+
 Install dependencies, build the admin portal, and start the service from the repository root. The commands below limit HTTP access to your machine.
 
 ```sh

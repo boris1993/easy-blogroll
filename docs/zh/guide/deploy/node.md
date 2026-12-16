@@ -6,6 +6,8 @@
 
 在终端设置以下环境变量，并将示例值换成自己的配置。`DATABASE_URL` 使用允许修改表结构并读写数据的直连账号。`TURNSTILE_SECRET_KEY` 填写 Turnstile 小组件的 **Secret Key**。
 
+本机 MySQL 可使用 `mysql://user:password@localhost/blogroll`。当 `NODE_ENV` 未设置或不为 `production` 时，仅连接 `localhost`、`127.0.0.1` 或 `::1` 才允许在未启用 TLS 时获取 RSA 公钥。连接远程数据库或使用端口转发时，请配置受信任的证书并在地址末尾添加 `?sslmode=verify-full`。
+
 ```sh
 export DATABASE_URL='postgresql://user:password@localhost/blogroll'
 export BLOGROLL_ADMIN_PASSWORD='replace-with-a-unique-password'

@@ -14,6 +14,8 @@ For Docker, local Node or Vercel, create an empty MySQL or PostgreSQL database f
 | `BLOGROLL_ADMIN_PASSWORD` | A strong, unique owner password supplied at runtime. Keep it out of the Hexo build and client bundle. |
 | `TURNSTILE_SECRET_KEY` | Secret key for the Cloudflare Turnstile widget used by NexT. |
 
+Outside production (`NODE_ENV` unset or different from `production`), MySQL connections to `localhost`, `127.0.0.1` or `::1` without TLS may request the server’s RSA key during authentication. Use verified TLS for remote databases and forwarded ports.
+
 For a local server, export the settings and run the following from the repository root with Node 24.22.1 or later in the 24.x series and pnpm 12.21.0.
 
 ```sh
