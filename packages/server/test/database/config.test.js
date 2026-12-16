@@ -21,6 +21,15 @@ test('prefixed connection settings and equivalent URL fields can be combined', (
   });
 });
 
+test('MYSQL_SCHEMA neither supplies a database name nor selects MySQL', () => {
+  const env = { MYSQL_HOST: 'db', MYSQL_USER: 'owner', MYSQL_SCHEMA: 'old' };
+  assert.throws(() => databaseConfig(env), /database name/);
+  assert.equal(databaseConfig({ ...env, MYSQL_DATABASE: 'app' }).options.database, 'app');
+  for (const DATABASE_URL of ['mysql://owner@db/app', 'postgres://owner@db/app']) {
+    assert.deepEqual(databaseConfig({ DATABASE_URL, MYSQL_SCHEMA: 'old' }), databaseConfig({ DATABASE_URL }));
+  }
+});
+
 test('legacy MYSQL_DB_* and PG_DB_* variables are ignored', () => {
   for (const prefix of ['MYSQL', 'PG']) {
     const legacy = {

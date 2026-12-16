@@ -2,7 +2,7 @@
 
 const COMMON_FIELDS = { HOST: 'host', PORT: 'port', USER: 'user', PASSWORD: 'password' };
 const ENGINES = {
-  mysql: { prefix: 'MYSQL', fields: { ...COMMON_FIELDS, SCHEMA: 'database', DATABASE: 'database' } },
+  mysql: { prefix: 'MYSQL', fields: { ...COMMON_FIELDS, DATABASE: 'database' } },
   postgres: { prefix: 'PG', fields: { ...COMMON_FIELDS, SCHEMA: 'database', DATABASE: 'database' } },
 };
 
@@ -52,7 +52,7 @@ export function databaseConfig(env) {
       assign(field, value);
     }
   }
-  if (!options.host || !options.database || !options.user) throw new Error('Database host, schema and user are required');
+  if (!options.host || !options.database || !options.user) throw new Error('Database host, database name and user are required');
   // A cold caching_sha2_password login needs the server's RSA key without TLS.
   if (dialect === 'mysql' && env.NODE_ENV !== 'production' && !options.ssl
     && ['localhost', '127.0.0.1', '::1'].includes(options.host)) {
