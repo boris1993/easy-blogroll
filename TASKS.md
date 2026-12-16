@@ -39,18 +39,18 @@ Fresh installs only. Use one new agent per task, in order. Record verification a
 
 ### Readiness
 
-- [ ] DB-25 Scope table checks. **In progress**
-- [ ] DB-26 Scope ledger checks.
-- [ ] DB-27 Scope installation checks.
-- [ ] DB-28 Reject incompatible tables without data loss.
-- [ ] DB-29 Ensure no DDL when automatic migration is disabled.
-- [ ] DB-30 Explain missing schema, privilege and history errors.
-- [ ] DB-31 Test separate migration and runtime roles.
-- [ ] DB-32 Reject missing tables despite namesakes.
+- [x] DB-25 Scope table checks. 0a0cdb2, 5 live checks including a misleading search path.
+- [x] DB-26 Scope ledger checks. d3f5205, 6 startup and scope tests.
+- [x] DB-27 Scope installation checks. 4f8af92, 6 checks including public decoy rows, red then green.
+- [x] DB-28 Reject incompatible tables without data loss. 83c4f28, 9 migration tests including three legacy fixtures.
+- [x] DB-29 Ensure no DDL when automatic migration is disabled. 5cc54cf, 2 startup rejections with catalog unchanged.
+- [x] DB-30 Explain missing schema, privilege and history errors. 6c77c32, 25 live checks including HTTP smoke.
+- [x] DB-31 Test separate migration and runtime roles. 11f97e9, restricted runtime SQL write and HTTP read passed, migrator needs database CREATE.
+- [x] DB-32 Reject missing tables despite namesakes. 018f969, 3/3 startup checks, public.webhooks cannot satisfy missing table. Review: 2ebf52b checks required migration hashes on startup, 16 checks passed.
 
 ### Isolation and regression tests
 
-- [ ] DB-33 Support multiple schemas in test fixtures.
+- [ ] DB-33 Support multiple schemas in test fixtures. **In progress**
 - [ ] DB-34 Test independent startup.
 - [ ] DB-35 Test moderation isolation.
 - [ ] DB-36 Test admin, session and passkey isolation.
