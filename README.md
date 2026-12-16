@@ -4,15 +4,25 @@ The plugin adds a link exchange form and build-time blogroll entries to a Hexo s
 
 ## Set up the server
 
-This release requires a fresh database. Keep previous installations and their webhooks separate. There is no in-place upgrade path from the registration-based portal.
+Start with an empty MySQL or D1 database or a fresh PostgreSQL schema. Keep previous installations and their webhooks separate. There is no in-place upgrade path from the registration-based portal. For Cloudflare, follow the [D1 setup](#cloudflare-workers).
 
-For Docker, local Node or Vercel, create an empty MySQL or PostgreSQL database for the first release. In `DATABASE_URL`, use a direct connection with an account that can create and update tables and read and write rows. On MySQL, migrations also need `DROP` for verification tables and `REFERENCES` for foreign keys. If you configure a separate application account for Docker, grant it read and write access to application tables and read access to the migration ledger. On PostgreSQL, both accounts must use the same application schema in their search path, usually `public`. Grant the separate application account `USAGE` on its application schema and sequences, `USAGE` on `drizzle`, and `SELECT` on `drizzle.__drizzle_migrations`. For Cloudflare, follow the [D1 setup](#cloudflare-workers). See [database requirements](DATABASE_SCHEMA.md#startup-and-migrations).
+For Docker, local Node and Vercel, use one account for migrations and runtime.
+
+- **MySQL**. Grant access to create and update tables and read and write rows. Migrations also need `DROP` for verification tables and `REFERENCES` for foreign keys.
+- **PostgreSQL**. For an existing empty schema, grant the account `ALL PRIVILEGES` on that schema, for example `GRANT ALL PRIVILEGES ON SCHEMA blogroll TO blogroll_app`. Only grant database-level `CREATE` if migrations need to create a missing schema. Application tables and the migration ledger share the selected schema. Custom schemas never fall back to `public`. Changing the schema selects a different installation and leaves existing data in place. See [PostgreSQL installation and isolation](DATABASE_SCHEMA.md#postgresql-installation-and-isolation).
 
 | Environment variable | Value |
 | --- | --- |
 | `DATABASE_URL` | `postgresql://user:password@host/database` or `mysql://user:password@host/database`. Add `?sslmode=verify-full` when the connection requires certificate-verified TLS. |
+| `PG_SCHEMA` | Optional PostgreSQL schema, default `public`. You can also set it in `DATABASE_URL`, for example `postgresql://user:password@host/database?schema=blogroll&sslmode=verify-full`. |
+| `PG_HOST`, `PG_USER`, `PG_DATABASE` | PostgreSQL host, login and database name. `PG_PORT` and `PG_PASSWORD` are optional. |
+| `MYSQL_HOST`, `MYSQL_USER`, `MYSQL_DATABASE` | MySQL host, login and database name. `MYSQL_PORT` and `MYSQL_PASSWORD` are optional. |
 | `BLOGROLL_ADMIN_PASSWORD` | A strong, unique owner password supplied at runtime. Keep it out of the Hexo build and client bundle. |
 | `TURNSTILE_SECRET_KEY` | Secret key for the Cloudflare Turnstile widget used by NexT. |
+
+Use a direct `DATABASE_URL` or the individual connection variables for one engine. Vercel production builds require `DATABASE_URL`. If you supply the same setting twice, both values must agree. The server ignores the old `MYSQL_DB_*`, `PG_DB_*` and `MYSQL_SCHEMA` aliases. Use `MYSQL_DATABASE` or `PG_DATABASE` for the database name. `PG_SCHEMA` selects a schema within the PostgreSQL database.
+
+PostgreSQL schema names must match `^[a-z_][a-z0-9_]{0,62}$`. Names starting with `pg_` and the name `information_schema` are reserved.
 
 Outside production (`NODE_ENV` unset or different from `production`), MySQL connections to `localhost`, `127.0.0.1` or `::1` without TLS may request the server’s RSA key during authentication. Use verified TLS for remote databases and forwarded ports.
 
@@ -28,7 +38,7 @@ Open `http://localhost:3000` and sign in with the configured password. A missing
 
 To rotate the password, update the runtime secret on all instances, redeploy and block access to older deployments. New credentials revoke existing sessions and pending sign-in flows. Keep your authenticator and passkeys.
 
-Local startup applies pending migrations and creates the installation keys. For a database that already has project tables from development before Drizzle, create a new empty database and point `DATABASE_URL` to it. Keep database backups private because they contain the automatically managed keys.
+Local startup applies pending migrations and creates the installation keys. Keep database backups private because they contain the automatically managed keys.
 
 ### Docker
 
@@ -41,13 +51,13 @@ docker run --rm --env-file .env -e NODE_ENV=development -p 127.0.0.1:3000:3000 h
 
 For a mounted Docker secret, set `BLOGROLL_ADMIN_PASSWORD_FILE` to its path inside the container. This takes precedence over the password environment variable.
 
-The container runs migrations before opening port 3000. Read `docker logs <container>` if it exits before startup. To run only migrations, use the same image and set `DATABASE_URL` in `.env.migration`.
+The container runs migrations before opening port 3000. Read `docker logs <container>` if it exits before startup. To run only migrations, use the same image and keep the same database settings in `.env`.
 
 ```sh
-docker run --rm --env-file .env.migration hexo-next-blogroll node scripts/db-migrate.js
+docker run --rm --env-file .env hexo-next-blogroll node scripts/db-migrate.js
 ```
 
-After migrating separately, use the application account in the normal container and set `BLOGROLL_AUTO_MIGRATE=false`. The server will still check that the database is ready.
+After migrating separately, set `BLOGROLL_AUTO_MIGRATE=false` when starting the container. The server will still check that the database is ready.
 
 If your Docker engine forwards the published port through its bridge gateway and the app returns `403`, add that gateway's IP to `TRUSTED_PROXY_IPS` for the local container. For native local development, run the server directly as shown above.
 
@@ -65,7 +75,7 @@ location / {
 
 Under **Settings → Build and Deployment**, set **Root Directory** to `packages/server/vercel`, enable **Include source files outside of the Root Directory in the Build Step**, and choose Node 24.x. Clear any previous Build Command or Output Directory override. The wrapper uses `@vercel/node` to build `index.mjs` and runs its `vercel-build` script before packaging the function. Under **Settings → Environment Variables**, enable **Automatically expose System Environment Variables** and add `BLOGROLL_ADMIN_PASSWORD`, `ENABLE_EXPERIMENTAL_COREPACK=1`, `TURNSTILE_SECRET_KEY`, and a random `CRON_SECRET`. The server uses `CRON_SECRET` to authorize daily cleanup. [Vercel configuration](packages/server/vercel/vercel.json) · [Vercel monorepo settings](https://vercel.com/docs/monorepos/monorepo-faq#can-i-share-source-files-between-projects-are-shared-packages-supported) · [Vercel build settings](https://vercel.com/docs/builds/configure-a-build#corepack)
 
-In **Environment Variables**, add the direct database connection as `DATABASE_URL` for **Production**. The production build uses it to migrate the database on each release, and the deployed function uses the same account to serve requests. That account needs permission to modify the schema as well as read and write data. For **Preview**, set `DATABASE_URL` to a separate database and initialize it before deploying using `pnpm --dir packages/server db:migrate` from the repository root with that database's connection. [Vercel environment variables](https://vercel.com/docs/environment-variables)
+In **Environment Variables**, add the direct database connection as `DATABASE_URL` for **Production**. The production build uses it to migrate the database on each release, and the deployed function uses the same account to serve requests. For **Preview**, set `DATABASE_URL` to a separate database and initialize it before deploying using `pnpm --dir packages/server db:migrate` from the repository root with the preview database connection. If you use `PG_SCHEMA`, set it consistently for migration and runtime in each environment. [Vercel environment variables](https://vercel.com/docs/environment-variables)
 
 Check the deployment's **Build Logs** if the production migration fails. The Vercel function checks that the database is ready and returns `503` when initialization is incomplete.
 
@@ -130,6 +140,6 @@ In the admin portal, open **Settings → Build secret**, then click **Show** and
 
 From the repository root, run `pnpm plugin:test` for the Hexo plugin, `pnpm server:test` for the server and admin portal, or `pnpm test` for the integrated suite.
 
-To include the real database integration tests, set `TEST_MYSQL_URL` and `TEST_PG_URL` for disposable database instances. The test users need permission to create and drop isolated test databases.
+To include the real database integration tests, set `TEST_MYSQL_URL` and `TEST_PG_URL` for disposable database instances. The test users need permission to create and drop isolated test databases. The PostgreSQL test user must also be able to create and drop temporary login roles.
 
 To also exercise the Cloudflare runtime with local D1, build the admin UI and set `TEST_WRANGLER` to the absolute path to `packages/server/cloudflare/node_modules/.bin/wrangler` before running the suite.
