@@ -22,7 +22,7 @@ for (const type of ['MYSQL', 'PG']) {
       await db.query('INSERT INTO sites VALUES (1)');
       await assert.rejects(migrate(db), /Use an empty database/);
       assert.deepEqual(await db.query('SELECT legacy FROM sites'), [{ legacy: 1 }]);
-      assert.equal(hasMigrationLedger(db.dialect, await listTables(db)), false);
+      assert.equal(hasMigrationLedger(db, await listTables(db)), false);
       await db.query('DROP TABLE sites');
       const peers = await Promise.allSettled([startServer(env), startServer(env)]);
       const services = peers.filter(peer => peer.status === 'fulfilled').map(peer => peer.value);

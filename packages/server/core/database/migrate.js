@@ -80,7 +80,7 @@ export async function migrate(database) {
     try {
       if (!isMysql) await ensurePostgresSchema(db);
       const tables = await listTables(db);
-      const ledgerExists = hasMigrationLedger(db.dialect, tables);
+      const ledgerExists = hasMigrationLedger(db, tables);
       const knownTables = new Set(projectTables(db.dialect));
       if (tables.some(({ name }) => legacyTables.has(name) || (!ledgerExists && knownTables.has(name)))) {
         throw new Error('This database contains project tables from a pre-Drizzle installation. Use an empty database to initialize this release.');

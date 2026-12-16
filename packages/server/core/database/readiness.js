@@ -29,8 +29,9 @@ export async function listTables(db) {
     WHERE table_type = 'BASE TABLE' AND table_schema = ${mysql ? 'DATABASE()' : '?'}`, mysql ? [] : [db.schemaName]);
 }
 
-export function hasMigrationLedger(_dialect, tables) {
-  return tables.some(({ name }) => name === migrationLedger);
+export function hasMigrationLedger(db, tables) {
+  return tables.some(({ name, namespace }) => name === migrationLedger &&
+    (db.dialect !== 'postgres' || namespace === db.schemaName));
 }
 
 export function migrationHistory(db) {
@@ -47,7 +48,7 @@ export async function installationState(db) {
 export async function assertDatabaseReady(database) {
   const { dialect } = database;
   const tables = await listTables(database);
-  if (!hasMigrationLedger(dialect, tables)) throw new Error(`Database migrations are missing. ${retryInstruction}`);
+  if (!hasMigrationLedger(database, tables)) throw new Error(`Database migrations are missing. ${retryInstruction}`);
 
   const history = await migrationHistory(database);
   if (!journals[dialect].entries.every(({ when }, index) => Number(history[index]?.created_at) === when)) {
