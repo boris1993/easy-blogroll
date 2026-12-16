@@ -69,6 +69,27 @@ test('PostgreSQL creates the configured schema and preserves the installation on
   }
 });
 
+test('PostgreSQL keeps both ends of every foreign key in the configured schema', live, async t => {
+  const database = await freshPostgres(t);
+  try {
+    await migrate(database);
+    const keys = await database.query(`SELECT fk.conname,
+      child.relnamespace::regnamespace::text AS child_schema,
+      parent.relnamespace::regnamespace::text AS parent_schema
+      FROM pg_constraint fk
+      JOIN pg_class child ON child.oid = fk.conrelid
+      JOIN pg_class parent ON parent.oid = fk.confrelid
+      WHERE fk.contype = 'f'`);
+    assert.equal(keys.length, 6);
+    for (const key of keys) {
+      assert.equal(key.child_schema, 'blogroll', key.conname);
+      assert.equal(key.parent_schema, 'blogroll', key.conname);
+    }
+  } finally {
+    await database.close();
+  }
+});
+
 test('PostgreSQL rolls back failed DDL and retries after a conflicting view is removed', live, async t => {
   const database = await freshPostgres(t);
   try {
