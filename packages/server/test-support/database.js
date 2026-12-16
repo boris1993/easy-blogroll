@@ -24,3 +24,14 @@ export async function freshDatabase(t, source) {
   url.pathname = '/' + name;
   return { env: { DATABASE_URL: url.href, HOST: '127.0.0.1', PORT: '0' }, root };
 }
+
+export async function freshPostgresSchemas(t, source = process.env.TEST_PG_URL) {
+  const url = new URL(source);
+  url.searchParams.delete('schema');
+  const { env } = await freshDatabase(t, url.href);
+  return {
+    publicEnv: env,
+    blogA: { ...env, PG_SCHEMA: 'blog_a' },
+    blogB: { ...env, PG_SCHEMA: 'blog_b' },
+  };
+}
