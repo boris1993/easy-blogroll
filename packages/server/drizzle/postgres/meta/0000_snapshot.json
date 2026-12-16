@@ -1,9 +1,53 @@
 {
-  "id": "33283a85-b907-4795-82fa-d8bed17b3157",
+  "id": "f86be4c9-9176-482e-8359-7f4ed48701d8",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
+    "public.admin_credential_state": {
+      "name": "admin_credential_state",
+      "schema": "",
+      "columns": {
+        "admin_id": {
+          "name": "admin_id",
+          "type": "smallint",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "marker": {
+          "name": "marker",
+          "type": "bytea",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "admin_credential_state_admin_id_admins_id_fk": {
+          "name": "admin_credential_state_admin_id_admins_id_fk",
+          "tableFrom": "admin_credential_state",
+          "tableTo": "admins",
+          "columnsFrom": [
+            "admin_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "admin_credential_marker_check": {
+          "name": "admin_credential_marker_check",
+          "value": "octet_length(\"marker\") = 32"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "public.admin_sessions": {
       "name": "admin_sessions",
       "schema": "",

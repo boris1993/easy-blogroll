@@ -36,7 +36,7 @@ for (const type of ['MYSQL', 'PG']) {
         assert.equal(response.status, 404);
         assert.equal((await response.json()).error.code, 'NOT_FOUND');
         history = await migrationHistory(db);
-        assert.equal(history.length, 2);
+        assert.equal(history.length, type === 'PG' ? 1 : 2);
         assert.match(history[0].hash, /^[a-f0-9]{64}$/);
 
         const save = (site, favicon = site) => db.query(
