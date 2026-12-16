@@ -1,7 +1,10 @@
 'use strict';
 
-const engines = { mysql: 'MYSQL', postgres: 'PG' };
-const fields = { HOST: 'host', PORT: 'port', USER: 'user', PASSWORD: 'password', SCHEMA: 'database', DATABASE: 'database' };
+const COMMON_FIELDS = { HOST: 'host', PORT: 'port', USER: 'user', PASSWORD: 'password' };
+const ENGINES = {
+  mysql: { prefix: 'MYSQL', fields: { ...COMMON_FIELDS, SCHEMA: 'database', DATABASE: 'database' } },
+  postgres: { prefix: 'PG', fields: { ...COMMON_FIELDS, SCHEMA: 'database', DATABASE: 'database' } },
+};
 
 export function databaseConfig(env) {
   let dialect;
@@ -25,7 +28,7 @@ export function databaseConfig(env) {
     const url = URL.parse(env.DATABASE_URL);
     if (!url) throw new Error('Invalid database URL');
     const engine = url.protocol.replace(':', '').replace(/^postgresql$/, 'postgres');
-    if (!Object.hasOwn(engines, engine)) throw new Error('Unsupported database engine');
+    if (!Object.hasOwn(ENGINES, engine)) throw new Error('Unsupported database engine');
     select(engine);
     if (url.hash) throw new Error('Unexpected database URL fragment');
     for (const [name, value] of url.searchParams) {
@@ -41,7 +44,7 @@ export function databaseConfig(env) {
     if (url.pathname.length > 1) assign('database', decodeURIComponent(url.pathname.slice(1)));
   }
 
-  for (const [engine, prefix] of Object.entries(engines)) {
+  for (const [engine, { prefix, fields }] of Object.entries(ENGINES)) {
     for (const [key, field] of Object.entries(fields)) {
       for (const name of [`${prefix}_${key}`, `${prefix}_DB_${key}`]) {
         if (env[name] === undefined) continue;
