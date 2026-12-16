@@ -113,3 +113,25 @@ test('PostgreSQL rolls back failed DDL and retries after a conflicting view is r
     await database.close();
   }
 });
+
+for (const table of ['blogroll_schema_migrations', 'blogroll_migration_lock', 'webhooks']) {
+  test(`PostgreSQL rejects incompatible ${table} only in the configured schema and preserves its rows`, live, async t => {
+    const database = await freshPostgres(t);
+    try {
+      await database.query('CREATE SCHEMA blogroll');
+      await database.query(`CREATE TABLE blogroll.${table} (legacy_value text)`);
+      await database.query(`INSERT INTO blogroll.${table} VALUES ('original')`);
+
+      await assert.rejects(migrate(database), /pre-Drizzle installation/);
+      await assertTables(database, [table]);
+      assert.deepEqual(await database.query(`SELECT * FROM blogroll.${table}`), [{ legacy_value: 'original' }]);
+
+      await database.query(`ALTER TABLE blogroll.${table} SET SCHEMA public`);
+      await migrate(database);
+      await assertDatabaseReady(database);
+      assert.deepEqual(await database.query(`SELECT * FROM public.${table}`), [{ legacy_value: 'original' }]);
+    } finally {
+      await database.close();
+    }
+  });
+}
