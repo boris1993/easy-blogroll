@@ -43,12 +43,10 @@ export async function checkPostgresSchema(db, { migrating = false } = {}) {
     throw new Error(`PostgreSQL schema ${target} is inaccessible. Grant USAGE on this schema to the database role.`);
   }
   if (migrating && access.present && !access.writable) {
-    throw new Error(`Cannot migrate PostgreSQL schema ${target}. Grant CREATE on this schema to the migration role.`);
+    throw new Error(`Cannot migrate PostgreSQL schema ${target}. Grant CREATE on this schema to the database role.`);
   }
-  // Drizzle issues CREATE SCHEMA IF NOT EXISTS even for an existing schema.
-  if (migrating && !access.can_create_schema) {
-    const state = access.present ? 'already exists' : 'is missing';
-    throw new Error(`PostgreSQL schema ${target} ${state}. Grant CREATE on the database to the migration role for db:migrate.`);
+  if (migrating && !access.present && !access.can_create_schema) {
+    throw new Error(`PostgreSQL schema ${target} is missing. Create it and grant USAGE and CREATE on the schema, or grant CREATE on the database to the database role.`);
   }
   return access.present;
 }

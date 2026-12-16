@@ -3,11 +3,11 @@
 import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
+import { sql } from 'drizzle-orm';
 import { readMigrationFiles } from 'drizzle-orm/migrator';
 import { drizzle as mysql } from 'drizzle-orm/mysql2';
 import { migrate as migrateMysql } from 'drizzle-orm/mysql2/migrator';
 import { drizzle as postgres } from 'drizzle-orm/node-postgres';
-import { migrate as migratePostgres } from 'drizzle-orm/node-postgres/migrator';
 import { opaque } from '../admin/security.js';
 import * as mysqlSchema from './mysql-schema.js';
 import * as postgresSchema from './postgres-schema.js';
@@ -52,6 +52,25 @@ async function ensurePostgresSchema(db) {
   }
 }
 
+// Drizzle's PostgreSQL migrator always issues CREATE SCHEMA, even when the
+// schema exists. Keep its ledger format without requiring database CREATE.
+async function migratePostgres(orm, schemaName, pending) {
+  if (!pending.length) return;
+  const ledger = sql`${sql.identifier(schemaName)}.${sql.identifier(migrationLedger)}`;
+  await orm.execute(sql`CREATE TABLE IF NOT EXISTS ${ledger} (
+    id SERIAL PRIMARY KEY,
+    hash text NOT NULL,
+    created_at bigint
+  )`);
+  await orm.transaction(async tx => {
+    for (const migration of pending) {
+      for (const statement of migration.sql) await tx.execute(sql.raw(statement));
+      await tx.execute(sql`INSERT INTO ${ledger} (hash, created_at)
+        VALUES (${migration.hash}, ${migration.folderMillis})`);
+    }
+  });
+}
+
 async function initializeInstallation(db, orm, schema) {
   const { admins, settings, installationSecrets } = schema;
   const installation = await installationState(db);
@@ -76,7 +95,7 @@ export async function migrate(database) {
     const isMysql = db.dialect === 'mysql';
     const schema = isMysql ? mysqlSchema : postgresSchema;
     const migrationsFolder = fileURLToPath(new URL(`../../drizzle/${db.dialect}/`, import.meta.url));
-    const options = { migrationsFolder, migrationsTable: migrationLedger, migrationsSchema: db.schemaName };
+    const options = { migrationsFolder, migrationsTable: migrationLedger };
     await lockDatabase(db);
     let migrationError;
     try {
@@ -104,7 +123,7 @@ export async function migrate(database) {
       if (isMysql && ledgerExists && pending) await verifyInterruptedMysqlMigration(db, pending, tables);
       const orm = isMysql ? mysql(db.connection) : postgres(db.connection);
       if (isMysql) await migrateMysql(orm, options);
-      else await migratePostgres(orm, options);
+      else await migratePostgres(orm, db.schemaName, migrations.slice(history.length));
       await initializeInstallation(db, orm, schema);
       await assertDatabaseReady(db);
     } catch (error) {

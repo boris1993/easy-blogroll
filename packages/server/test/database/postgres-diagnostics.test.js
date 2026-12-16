@@ -31,7 +31,6 @@ test('PostgreSQL distinguishes missing schema, schema grants, database CREATE an
           await db.query(`GRANT USAGE ON SCHEMA links TO ${role}`);
           await assert.rejects(migrate(restricted), /schema "links".*Grant CREATE on this schema/);
           await db.query(`GRANT CREATE ON SCHEMA links TO ${role}`);
-          await assert.rejects(migrate(restricted), /schema "links" already exists.*CREATE on the database/);
           await migrate(db);
           await db.query(`GRANT SELECT ON ALL TABLES IN SCHEMA links TO ${role}`);
           for (const table of ['__drizzle_migrations', 'sites']) {
