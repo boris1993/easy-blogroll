@@ -62,3 +62,24 @@ test('PostgreSQL serializes concurrent migrations of the same schema', postgres,
     await db.close();
   }
 });
+
+test('PostgreSQL migrates another schema while the first migration holds its lock', postgres, async t => {
+  const { blogA, blogB } = await freshPostgresSchemas(t);
+  const first = openDatabase(databaseConfig(blogA));
+  const second = openDatabase(databaseConfig(blogB));
+  try {
+    await withMigrationLocked(first, async () => {
+      await migrate({
+        withConnection: work => second.withConnection(async db => {
+          // Fail promptly if both schemas ever contend for the same lock.
+          await db.query(`SET lock_timeout = '5s'`);
+          return work(db);
+        }),
+      });
+      await assertDatabaseReady(second);
+    });
+    await assertDatabaseReady(first);
+  } finally {
+    await Promise.all([first.close(), second.close()]);
+  }
+});
