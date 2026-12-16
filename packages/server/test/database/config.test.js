@@ -21,6 +21,20 @@ test('prefixed connection settings and equivalent URL fields can be combined', (
   });
 });
 
+test('PG_SCHEMA selects PostgreSQL independently of the required database name', () => {
+  const env = { PG_HOST: 'db', PG_USER: 'owner', PG_SCHEMA: 'links' };
+  assert.throws(() => databaseConfig(env), /database name/);
+  for (const config of [
+    { ...env, PG_DATABASE: 'app' },
+    { DATABASE_URL: 'postgres://owner@db/app', PG_SCHEMA: 'links' },
+  ]) {
+    assert.deepEqual(databaseConfig(config), {
+      dialect: 'postgres', schemaName: 'links', options: { host: 'db', user: 'owner', database: 'app' },
+    });
+  }
+  assert.throws(() => databaseConfig({ DATABASE_URL: 'mysql://owner@db/app', PG_SCHEMA: 'links' }), /Conflicting database engines/);
+});
+
 test('MYSQL_SCHEMA neither supplies a database name nor selects MySQL', () => {
   const env = { MYSQL_HOST: 'db', MYSQL_USER: 'owner', MYSQL_SCHEMA: 'old' };
   assert.throws(() => databaseConfig(env), /database name/);
