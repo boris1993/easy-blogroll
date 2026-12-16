@@ -11,6 +11,16 @@ import { freshPostgresSchemas } from '../../test-support/database.js';
 
 const postgres = { skip: !process.env.TEST_PG_URL && 'set TEST_PG_URL' };
 
+function migrateWithLockTimeout(database) {
+  return migrate({
+    withConnection: work => database.withConnection(async db => {
+      // Fail before the pool's 10s idle eviction can release a leaked lock.
+      await db.query(`SET lock_timeout = '5s'`);
+      return work(db);
+    }),
+  });
+}
+
 async function withMigrationLocked(database, inspect) {
   const acquired = Promise.withResolvers();
   const resume = Promise.withResolvers();
@@ -43,7 +53,7 @@ test('PostgreSQL serializes concurrent migrations of the same schema', postgres,
   try {
     let second;
     await withMigrationLocked(db, async holder => {
-      second = migrate(db);
+      second = migrateWithLockTimeout(db);
       const deadline = Date.now() + 5000;
       while (Date.now() < deadline) {
         const waiting = await Promise.race([second, db.query(`
@@ -69,13 +79,7 @@ test('PostgreSQL migrates another schema while the first migration holds its loc
   const second = openDatabase(databaseConfig(blogB));
   try {
     await withMigrationLocked(first, async () => {
-      await migrate({
-        withConnection: work => second.withConnection(async db => {
-          // Fail promptly if both schemas ever contend for the same lock.
-          await db.query(`SET lock_timeout = '5s'`);
-          return work(db);
-        }),
-      });
+      await migrateWithLockTimeout(second);
       await assertDatabaseReady(second);
     });
     await assertDatabaseReady(first);
