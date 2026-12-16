@@ -158,3 +158,76 @@ test('PostgreSQL isolates owner identities, sessions and passkeys across schemas
     for (const owner of [shared, b]) assert.deepEqual(await owner.admin('GET', '/passkeys'), [owner.key]);
   });
 });
+
+test('PostgreSQL isolates build secret rotation and preserves each schema’s TOTP key', postgres, async t => {
+  const environments = await freshPostgresSchemas(t);
+  async function keys({ db }) {
+    const [{ build_secret: secret, totp_encryption_key: key }] = await db.query(
+      'SELECT build_secret, totp_encryption_key FROM installation_secrets',
+    );
+    assert.equal(key.length, 32);
+    return { secret, key: key.toString('hex') };
+  }
+
+  const expected = await withServers(environments, async instances => {
+    const settings = await Promise.all(instances.map(keys));
+    assert.equal(new Set(settings.map(row => row.key)).size, 3);
+    assert.equal(new Set(settings.map(row => row.secret)).size, 3);
+
+    async function checkAccess(secrets) {
+      for (const [index, { base }] of instances.entries()) {
+        for (const secret of secrets) {
+          const response = await fetch(base + '/api/v1/sites', { headers: { authorization: 'Bearer ' + secret } });
+          assert.equal(response.status, secret === settings[index].secret ? 200 : 401);
+          await response.json();
+        }
+      }
+    }
+
+    const original = settings.map(row => row.secret);
+    await checkAccess(original);
+    const { admin } = await login(instances[1]);
+    const { secret } = await admin('POST', '/settings/build-secret/reset', {});
+    assert.ok(!original.includes(secret));
+    settings[1].secret = secret;
+    await checkAccess([...original, secret]);
+    return settings;
+  });
+  await withServers(environments, async instances => {
+    assert.deepEqual(await Promise.all(instances.map(keys)), expected);
+  });
+});
+
+test('PostgreSQL isolates webhook settings and deployment targets with matching IDs', postgres, async t => {
+  const environments = await freshPostgresSchemas(t);
+  const calls = [];
+  await withServers(environments, async instances => {
+    const owners = [];
+    for (const [index, instance] of instances.entries()) {
+      const owner = await login(instance);
+      const name = 'Blog ' + index;
+      const url = 'https://hooks.example/deploy/' + index;
+      const target = await owner.admin('POST', '/webhooks', { name, url }, 201);
+      assert.deepEqual(target, { id: 1, name, hostname: 'hooks.example' });
+      owners.push({ ...owner, target, url });
+    }
+
+    const [, a, b] = owners;
+    a.url = 'https://hooks.example/updated';
+    await a.admin('PATCH', '/webhooks/1', { url: a.url });
+    await request(instances[2], 'DELETE', '/api/admin/v1/webhooks/1', undefined, b.cookie, 204);
+    assert.deepEqual(await b.admin('GET', '/webhooks'), []);
+    assert.equal((await b.admin('POST', '/webhooks/deploy', {}, 409)).error.code, 'NO_WEBHOOKS');
+    assert.deepEqual(calls, []);
+    for (const { admin, target, url } of [owners[0], a]) {
+      assert.deepEqual(await admin('GET', '/webhooks'), [target]);
+      assert.deepEqual(await admin('POST', '/webhooks/deploy', {}), {
+        results: [{ id: 1, name: target.name, ok: true, httpStatus: 202 }],
+      });
+      assert.deepEqual(calls.splice(0), [url]);
+    }
+  }, { fetch: async url => {
+    calls.push(url);
+    return new Response(null, { status: 202 });
+  } });
+});
