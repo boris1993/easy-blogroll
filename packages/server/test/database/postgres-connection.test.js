@@ -6,6 +6,32 @@ import { openDatabase } from '../../core/database/adapter.js';
 import { databaseConfig } from '../../core/database/config.js';
 import { freshDatabase } from '../../test-support/database.js';
 
+for (const [source, schema] of [['default', 'public'], ['PG_SCHEMA', 'blogroll'], ['URL', 'select']]) {
+  test(`PostgreSQL uses the ${source} schema and UTC for queries and transactions`, {
+    skip: !process.env.TEST_PG_URL && 'set TEST_PG_URL',
+  }, async t => {
+    const { env, root } = await freshDatabase(t, process.env.TEST_PG_URL);
+    const url = new URL(env.DATABASE_URL);
+    await root.query(`ALTER DATABASE ${url.pathname.slice(1)} SET timezone = 'Asia/Shanghai'`);
+    url.searchParams.delete('schema');
+    if (source === 'URL') url.searchParams.set('schema', schema);
+    if (source === 'PG_SCHEMA') env.PG_SCHEMA = schema;
+    const database = openDatabase(databaseConfig({ ...env, DATABASE_URL: url.href }));
+    try {
+      if (schema !== 'public') await database.query(`CREATE SCHEMA "${schema}"`);
+      const statement = "SELECT current_schema() AS name, current_setting('TimeZone') AS zone";
+      const expected = [{ name: schema, zone: 'UTC' }];
+      assert.deepEqual(await database.query(statement), expected);
+      await database.transaction(async ({ orm, query }) => {
+        assert.deepEqual(await query(statement), expected);
+        assert.deepEqual((await orm.execute(statement)).rows, expected);
+      });
+    } finally {
+      await database.close();
+    }
+  });
+}
+
 test('PostgreSQL never falls back to public when the configured schema or table is missing', {
   skip: !process.env.TEST_PG_URL && 'set TEST_PG_URL',
 }, async t => {
