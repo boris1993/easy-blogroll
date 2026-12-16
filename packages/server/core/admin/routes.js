@@ -9,7 +9,7 @@ import { importSites } from './site-import.js';
 import { accountSettings, passwordLogin } from './account.js';
 import { authenticatePasskey, passkeyOptions, passkeySettings } from './passkeys.js';
 import { totpSettings } from './totp.js';
-import { cookie, cookieToken, tokenDigest, invalidCredentials, notFound, opaque } from './security.js';
+import { cookie, cookieToken, digest, invalidCredentials, notFound, opaque } from './security.js';
 
 const ttl = 30 * 60 * 1000;
 const sessionCookie = 'blogroll_session';
@@ -36,10 +36,10 @@ async function authenticateSession(ctx, token, now, renew) {
   return true;
 }
 
-async function servePage(path, db, request, clock, readAsset, adminPassword) {
-  const session = cookieToken(request, sessionCookie, adminPassword);
+async function servePage(path, db, request, clock, readAsset, marker) {
+  const session = cookieToken(request, sessionCookie);
   const destination = await adminUnit(db, async tx => {
-    const valid = await authenticateSession(tx, session, clock(), false);
+    const valid = await currentCredential(tx, marker) && await authenticateSession(tx, session, clock(), false);
     if (path === '/admin/login') return valid ? '/admin' : null;
     return valid ? null : '/admin/login';
   });
@@ -49,7 +49,13 @@ async function servePage(path, db, request, clock, readAsset, adminPassword) {
   return page;
 }
 
-export function adminRoutes(database, { adminPassword, now: clock = Date.now, readAsset = async () => null, invalidateSites, fetch = globalThis.fetch } = {}) {
+async function currentCredential(ctx, marker) {
+  const { orm, schema: { adminCredentialState } } = ctx;
+  const [state] = await locked(ctx, orm.select().from(adminCredentialState).where(eq(adminCredentialState.adminId, 1)));
+  return state?.marker.equals(marker);
+}
+
+export function adminRoutes(database, { prepare, adminPassword, now: clock = Date.now, readAsset = async () => null, invalidateSites, fetch = globalThis.fetch } = {}) {
   let attempts = 0;
   let reset = 0;
 
@@ -60,7 +66,7 @@ export function adminRoutes(database, { adminPassword, now: clock = Date.now, re
     if ((pages.includes(path) || path.startsWith(adminPrefix + '/') || [login, options, logout].includes(path)) && !adminPassword) {
       throw new HttpError(503, 'ADMIN_PASSWORD_NOT_CONFIGURED', 'Configure BLOGROLL_ADMIN_PASSWORD on the deployment platform.');
     }
-    if (method === 'GET' && pages.includes(path)) return servePage(path, database, request, clock, readAsset, adminPassword);
+    if (method === 'GET' && pages.includes(path)) return servePage(path, database, request, clock, readAsset, await prepare());
     if (method === 'GET' && /^\/admin\/assets\/[a-zA-Z0-9_.-]+$/.test(path)) {
       const asset = await readAsset(path.slice('/admin/'.length));
       if (asset) return asset;
@@ -79,7 +85,7 @@ export function adminRoutes(database, { adminPassword, now: clock = Date.now, re
       }
       if (++attempts > 30) throw new HttpError(429, 'RATE_LIMITED', 'Try again later.');
     }
-    const session = cookieToken(request, sessionCookie, adminPassword);
+    const session = cookieToken(request, sessionCookie);
     // Read network input before acquiring locks, then authenticate before returning validation errors.
     let body;
     let inputError;
@@ -93,6 +99,7 @@ export function adminRoutes(database, { adminPassword, now: clock = Date.now, re
       }
     }
     const isImport = protectedApi && method === 'POST' && endpoint === '/sites/import';
+    const marker = await prepare();
     const result = await adminUnit(database, async tx => {
       const { orm, schema: { admins, adminSessions, settings } } = tx;
       // Authenticated writes take installation and account locks in the same order.
@@ -105,6 +112,7 @@ export function adminRoutes(database, { adminPassword, now: clock = Date.now, re
       guard(tx, admin
         ? sql`EXISTS (SELECT 1 FROM admins WHERE id = 1 AND webauthn_user_handle = ${sql.param(admin.webauthnUserHandle, admins.webauthnUserHandle)})`
         : sql`NOT EXISTS (SELECT 1 FROM admins WHERE id = 1)`);
+      if (!await currentCredential(tx, marker)) throw new HttpError(401, 'UNAUTHENTICATED', 'Sign in to continue.');
       const now = clock();
       const ctx = { ...tx, adminPassword, admin, now, session, request, origin };
       if (path === logout) {
@@ -123,7 +131,7 @@ export function adminRoutes(database, { adminPassword, now: clock = Date.now, re
         else if (body.method === 'passkey') cleared = await authenticatePasskey(ctx, body);
         else throw invalidField('method', 'INVALID_FORMAT', 'Select a sign-in method.');
         const token = opaque();
-        await write(ctx, orm.insert(adminSessions).values({ adminId: 1, tokenHash: tokenDigest(token, adminPassword), expiresAt: new Date(now + ttl) }));
+        await write(ctx, orm.insert(adminSessions).values({ adminId: 1, tokenHash: digest(token), expiresAt: new Date(now + ttl) }));
         const response = Response.json({ recoveryCodeRotated });
         response.headers.append('set-cookie', cookie(sessionCookie, token, origin));
         if (cleared) response.headers.append('set-cookie', cleared);

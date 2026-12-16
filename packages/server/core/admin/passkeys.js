@@ -7,7 +7,7 @@ import { noContent, HttpError } from '../http.js';
 import { locked, returningId, write } from './unit-of-work.js';
 import { passkeyName } from './passkey-name.js';
 import { newFlow, boundFlow } from './flows.js';
-import { decodeId, tokenDigest, opaque, cookie, cookieToken, invalidFlow, invalidCredentials, notFound, textField } from './security.js';
+import { decodeId, digest, opaque, cookie, cookieToken, invalidFlow, invalidCredentials, notFound, textField } from './security.js';
 
 const flowCookie = 'blogroll_flow';
 
@@ -28,7 +28,7 @@ export async function passkeyOptions(ctx, enrollment) {
     : await generateAuthenticationOptions({ rpID, allowCredentials: descriptors, userVerification: 'required', timeout: 300000 });
   const browser = enrollment ? null : opaque();
   const flowId = await newFlow(ctx, enrollment ? 'passkey_register' : 'passkey_login',
-    enrollment ? session : null, browser && tokenDigest(browser, ctx.adminPassword), publicKey.challenge, null, now);
+    enrollment ? session : null, browser && digest(browser), publicKey.challenge, null, now);
   const result = Response.json({ flowId, publicKey });
   if (browser) result.headers.append('set-cookie', cookie(flowCookie, browser, origin, 300));
   return result;
@@ -70,7 +70,7 @@ async function registerPasskey(ctx, body) {
 
 export async function authenticatePasskey(ctx, body) {
   const { orm, schema: { passkeys, authFlows }, request, now, origin, admin } = ctx;
-  const browser = cookieToken(request, flowCookie, ctx.adminPassword);
+  const browser = cookieToken(request, flowCookie);
   if (!browser) throw invalidCredentials();
   let flow;
   try {

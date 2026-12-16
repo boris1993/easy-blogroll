@@ -20,6 +20,7 @@ async function getApplication(env) {
       return response.ok ? new Response(response.body, response) : null;
     },
   });
+  await app.prepare();
   applications.set(env, app);
   return app;
 }

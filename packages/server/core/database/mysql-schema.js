@@ -68,6 +68,13 @@ export const admins = mysqlTable('admins', {
 
 const adminId = () => smallint('admin_id').notNull().references(() => admins.id, { onDelete: 'cascade' });
 
+export const adminCredentialState = mysqlTable('admin_credential_state', {
+  adminId: adminId().primaryKey(),
+  marker: token('marker').notNull(),
+}, t => [
+  check('admin_credential_marker_check', byteLength(t.marker, 32)),
+]);
+
 export const adminSessions = mysqlTable('admin_sessions', {
   tokenHash: token('token_hash').primaryKey(),
   adminId: adminId(),

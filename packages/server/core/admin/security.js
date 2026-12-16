@@ -1,6 +1,6 @@
 'use strict';
 
-import { createHmac, createHash, randomBytes, timingSafeEqual, createCipheriv, createDecipheriv } from 'node:crypto';
+import { createHash, randomBytes, timingSafeEqual, createCipheriv, createDecipheriv } from 'node:crypto';
 import { Secret, TOTP } from 'otpauth';
 import { HttpError, invalidField, requiredText } from '../http.js';
 
@@ -55,13 +55,11 @@ export function verifyStep(ciphertext, token, now, last, key) {
   return delta !== null && step > last ? step : null;
 }
 
-export const tokenDigest = (token, password) => createHmac('sha256', password).update(token).digest();
-
-export function cookieToken(request, name, password) {
+export function cookieToken(request, name) {
   const values = (request.headers.get('cookie') ?? '').split(';').map(item => item.trim()).filter(item => item.startsWith(name + '='));
   if (values.length !== 1) return null;
   const token = values[0].slice(name.length + 1);
-  return decodeId(token) ? tokenDigest(token, password) : null;
+  return decodeId(token) ? digest(token) : null;
 }
 
 export function cookie(name, value, origin, maxAge) {

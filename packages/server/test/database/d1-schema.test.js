@@ -26,6 +26,8 @@ test('D1 readiness requires the Wrangler ledger, expected migration, tables and 
   db.exec("INSERT INTO d1_migrations VALUES (1, '0000_baseline.sql')");
   await assert.rejects(assertD1Ready(database), /history is incomplete/);
   db.exec("UPDATE d1_migrations SET name = '0000_admin_portal.sql'");
+  db.exec(readMigration('0001_credential_state'));
+  db.exec("INSERT INTO d1_migrations VALUES (2, '0001_credential_state.sql')");
   await assertD1Ready(database);
   db.exec('DELETE FROM admins');
   await assert.rejects(assertD1Ready(database), /installation is incomplete/);

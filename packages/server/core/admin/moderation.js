@@ -1,6 +1,6 @@
 'use strict';
 
-import { and, desc, eq, inArray, isNotNull, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
 import { HttpError, invalidField } from '../http.js';
 import { guard, locked, write } from './unit-of-work.js';
 import { notFound } from './security.js';
@@ -24,13 +24,33 @@ export async function listSites({ orm, schema: { sites }, request }) {
   const offset = Math.min(2147483647, (page - 1) * limit);
   const counts = { all: 0, pending: 0, approved: 0, deleted: 0 };
   const rows = [];
-  for (const row of await orm.select().from(sites).orderBy(desc(sites.id))) {
-    if (pattern && ![row.siteName, row.siteDescription, row.siteUrl.toString()].some(value => pattern.test(value))) continue;
-    const category = row.deletedAt ? 'deleted' : row.isApproved ? 'approved' : 'pending';
-    counts[category]++;
-    if (!row.deletedAt) counts.all++;
-    if (category !== status && !(status === 'all' && !row.deletedAt)) continue;
-    if (counts[status] > offset && rows.length < limit) rows.push(row);
+  if (pattern) {
+    // Apply identical Unicode case folding across all database engines.
+    for (const row of await orm.select().from(sites).orderBy(desc(sites.id))) {
+      if (![row.siteName, row.siteDescription, row.siteUrl].some(value => pattern.test(value))) continue;
+      const category = row.deletedAt ? 'deleted' : row.isApproved ? 'approved' : 'pending';
+      counts[category]++;
+      if (!row.deletedAt) counts.all++;
+      if (category !== status && !(status === 'all' && !row.deletedAt)) continue;
+      if (counts[status] > offset && rows.length < limit) rows.push(row);
+    }
+  } else {
+    // Fetch only one page while keeping every category count in the same snapshot.
+    const active = isNull(sites.deletedAt);
+    const categories = {
+      all: active,
+      pending: and(active, eq(sites.isApproved, false)),
+      approved: and(active, eq(sites.isApproved, true)),
+      deleted: isNotNull(sites.deletedAt),
+    };
+    const totals = orm.select(Object.fromEntries(Object.entries(categories).map(([key, condition]) =>
+      [key, sql`COUNT(CASE WHEN ${condition} THEN 1 END)`.mapWith(Number).as(key + '_count')],
+    ))).from(sites).as('totals');
+    const pageRows = orm.select().from(sites).where(categories[status]).orderBy(desc(sites.id))
+      .limit(limit).offset(offset).as('site');
+    const results = await orm.select().from(totals).leftJoin(pageRows, sql`true`).orderBy(desc(pageRows.id));
+    Object.assign(counts, results[0].totals);
+    for (const result of results) if (result.site) rows.push(result.site);
   }
   const items = rows.map(row => {
     const isApproved = Boolean(row.isApproved);

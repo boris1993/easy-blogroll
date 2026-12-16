@@ -11,7 +11,9 @@ export async function createApplication(env, dependencies = {}) {
   const database = openDatabase(databaseConfig(env), { onPool: dependencies.onPool });
   try {
     await assertDatabaseReady(database);
-    return bindApplication(database, env, dependencies);
+    const app = bindApplication(database, env, dependencies);
+    await app.prepare();
+    return app;
   } catch (error) {
     await database.close();
     throw error;

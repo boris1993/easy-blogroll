@@ -59,6 +59,13 @@ export const admins = pgTable('admins', {
 
 const adminId = () => smallint('admin_id').notNull().references(() => admins.id, { onDelete: 'cascade' });
 
+export const adminCredentialState = pgTable('admin_credential_state', {
+  adminId: adminId().primaryKey(),
+  marker: bytea('marker').notNull(),
+}, t => [
+  check('admin_credential_marker_check', byteLength(t.marker, 32)),
+]);
+
 export const adminSessions = pgTable('admin_sessions', {
   tokenHash: bytea('token_hash').primaryKey(),
   adminId: adminId(),

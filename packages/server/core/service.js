@@ -3,15 +3,17 @@
 import { errorResponse, validateTransport } from './http.js';
 import { submit } from './public-api/submit.js';
 import { runMaintenance } from './maintenance.js';
+import { prepareCredentials } from './admin/credential-state.js';
 import { adminRoutes } from './admin/routes.js';
 import { approvedSites } from './public-api/sites.js';
 
 export function bindApplication(database, env, dependencies = {}) {
   const { fetch = globalThis.fetch } = dependencies;
   const list = approvedSites(database, env);
-  const admin = adminRoutes(database, { ...dependencies, adminPassword: env.BLOGROLL_ADMIN_PASSWORD, invalidateSites: list.invalidate });
+  const prepare = prepareCredentials(database, env.BLOGROLL_ADMIN_PASSWORD);
+  const admin = adminRoutes(database, { ...dependencies, prepare, adminPassword: env.BLOGROLL_ADMIN_PASSWORD, invalidateSites: list.invalidate });
   return {
-    database,
+    database, prepare,
     async fetch(request) {
       const url = new URL(request.url);
       const path = url.pathname;

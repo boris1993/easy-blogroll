@@ -5,7 +5,7 @@ import test from 'node:test';
 import { randomBytes } from 'node:crypto';
 import { startServer } from '../../index.js';
 import { freshDatabase } from '../../test-support/database.js';
-import { tokenDigest } from '../../core/admin/security.js';
+import { digest } from '../../core/admin/security.js';
 import { dispatch } from '../../core/admin/webhooks.js';
 
 test('webhook delivery uses a 10-second timeout and reports an aborted request', async t => {
@@ -55,7 +55,7 @@ for (const type of ['MYSQL', 'PG']) {
     const create = (name, url) => request('POST', '/webhooks', { name, url });
     const pending = Promise.withResolvers();
     try {
-      await db.query('INSERT INTO admin_sessions (admin_id, token_hash, expires_at) VALUES (1,?,?)', [tokenDigest(token, env.BLOGROLL_ADMIN_PASSWORD), new Date(Date.now() + 60000)]);
+      await db.query('INSERT INTO admin_sessions (admin_id, token_hash, expires_at) VALUES (1,?,?)', [digest(token), new Date(Date.now() + 60000)]);
       await error(request('POST', '/webhooks/deploy', {}, { ...headers, cookie: '' }), 401, 'UNAUTHENTICATED');
       await error(request('POST', '/webhooks/deploy', {}, { ...headers, origin: 'https://other.example' }), 403, 'ORIGIN_DENIED');
       await error(deploy(), 409, 'NO_WEBHOOKS');

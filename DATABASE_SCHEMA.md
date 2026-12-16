@@ -125,6 +125,12 @@ Read the committed build secret on each authenticated-list request before consul
 Migration initializes the fixed administrator ID and random user handle once. A missing identity on an initialized database fails readiness. Restore it from backup. The platform supplies the owner password.
 `sites`, `settings` and `webhooks` have no owner foreign key.
 
+## `admin_credential_state`
+
+The second migration creates a single optional row. Its primary key `admin_id` references `admins.id` with cascading deletion. The 32-byte `marker` is derived from the runtime password and the installation's random WebAuthn handle using three sequential PBKDF2-SHA512 passes of 100,000 iterations each. Protect it as password verification data. Login checks the runtime secret directly.
+
+When an instance initializes with a changed or removed password, it clears all sessions and pending authentication flows and replaces or deletes the marker in one transaction. A later rollback cannot revive those deleted sessions. Existing instances check their marker before granting access. Retire older deployments before switching passwords so a cold start with stale configuration cannot change the marker back. Keep the same secret on all instances sharing a database.
+
 ## `admin_sessions`
 
 | Column       | Type              | Constraints and meaning                                                 |

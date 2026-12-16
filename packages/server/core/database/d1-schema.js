@@ -72,6 +72,13 @@ export const admins = sqliteTable('admins', {
 
 const adminId = () => integer('admin_id').notNull().references(() => admins.id, { onDelete: 'cascade' });
 
+export const adminCredentialState = sqliteTable('admin_credential_state', {
+  adminId: adminId().primaryKey(),
+  marker: bytes('marker').notNull(),
+}, t => [
+  check('admin_credential_marker_check', byteLength(t.marker, 32)),
+]);
+
 export const adminSessions = sqliteTable('admin_sessions', {
   tokenHash: bytes('token_hash').notNull().primaryKey(),
   adminId: adminId(),

@@ -46,9 +46,6 @@ test('D1 commits admin actions atomically and consumes each sign-in factor once 
   const second = cookieOf(await login());
   assert.ok(first && second && first !== second);
   const action = (method, endpoint, body) => request(method, admin + endpoint, body, first);
-  const changedInstance = bindApplication(database, { BLOGROLL_ADMIN_PASSWORD: 'new platform password' }, options);
-  const stale = await changedInstance.fetch(new Request(origin + admin + '/session', { headers: { cookie: first } }));
-  assert.equal(stale.status, 401);
   const setup = await json(action('POST', '/totp/setup', {}));
   const otp = URI.parse(setup.otpauthUri);
   const code = () => otp.generate({ timestamp: now });
@@ -72,10 +69,6 @@ test('D1 commits admin actions atomically and consumes each sign-in factor once 
   const challenge = await request('POST', '/api/v1/login/passkey/options', {});
   const { flowId, publicKey } = await json(challenge);
   const assertion = { method: 'passkey', flowId, credential: key.authenticate(publicKey, optionsToEnroll.publicKey.user.id) };
-  const oldChallenge = await changedInstance.fetch(new Request(origin + '/api/v1/login', {
-    method: 'POST', headers: { origin, cookie: cookieOf(challenge), 'content-type': 'application/json' }, body: JSON.stringify(assertion),
-  }));
-  assert.equal(oldChallenge.status, 401);
   await race(() => request('POST', '/api/v1/login', assertion, cookieOf(challenge)), [200, 401]);
   assert.deepEqual(await database.query('SELECT sign_count FROM passkeys'), [{ sign_count: 1 }]);
   assert.deepEqual(await database.query('SELECT flow_id FROM auth_flows'), []);
@@ -116,6 +109,20 @@ test('D1 commits admin actions atomically and consumes each sign-in factor once 
   assert.deepEqual(await json(action('GET', '/webhooks')), []);
   assert.equal((await json(action('POST', '/webhooks/deploy', {}), 409)).error.code, 'NO_WEBHOOKS');
   assert.deepEqual(await database.query('SELECT ok FROM d1_assert'), []);
+  // A cached application cannot keep using an earlier credential, even after a rollback.
+  const challengeBeforeRotation = await request('POST', '/api/v1/login/passkey/options', {});
+  assert.equal(challengeBeforeRotation.status, 200);
+  const sessionStatus = async instance => (await instance.fetch(new Request(origin + admin + '/session', {
+    headers: { cookie: first },
+  }))).status;
+  const changed = bindApplication(database, { BLOGROLL_ADMIN_PASSWORD: 'new platform password' }, options);
+  assert.equal(await sessionStatus(changed), 401);
+  assert.equal(await sessionStatus(applications[0]), 401);
+  const rollback = bindApplication(database, { BLOGROLL_ADMIN_PASSWORD: credentials.password }, options);
+  assert.equal(await sessionStatus(rollback), 401);
+  assert.deepEqual(await database.query('SELECT flow_id FROM auth_flows'), []);
+  assert.deepEqual(await database.query('SELECT admin_id FROM admin_sessions'), []);
+  assert.equal((await login()).status, 200);
   await database.query('DELETE FROM admins');
   assert.equal((await action('GET', '/session')).status, 401);
   assert.deepEqual(await database.query('SELECT admin_id FROM admin_sessions'), []);

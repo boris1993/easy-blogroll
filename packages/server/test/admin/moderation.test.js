@@ -5,7 +5,7 @@ import test from 'node:test';
 import { randomBytes } from 'node:crypto';
 import { startServer } from '../../index.js';
 import { freshDatabase } from '../../test-support/database.js';
-import { tokenDigest } from '../../core/admin/security.js';
+import { digest } from '../../core/admin/security.js';
 
 for (const type of ['MYSQL', 'PG']) {
   const source = process.env[`TEST_${type}_URL`];
@@ -44,7 +44,7 @@ for (const type of ['MYSQL', 'PG']) {
     }
     let peer;
     try {
-      await db.query('INSERT INTO admin_sessions (token_hash, admin_id, expires_at) VALUES (?, 1, ?)', [tokenDigest(token, env.BLOGROLL_ADMIN_PASSWORD), new Date(now + 10000)]);
+      await db.query('INSERT INTO admin_sessions (token_hash, admin_id, expires_at) VALUES (?, 1, ?)', [digest(token), new Date(now + 10000)]);
       const save = (name, description, path, approved, deleted) => db.query(`INSERT INTO sites
         (site_name, site_description, site_url, favicon_url, is_approved, deleted_at) VALUES (?, ?, ?, ?, ?, ?)`,
       [name, description, 'https://example.com/' + path, 'https://example.com/i', approved, deleted]);
