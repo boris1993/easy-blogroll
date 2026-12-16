@@ -2,11 +2,45 @@
 
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { readMigrationFiles } from 'drizzle-orm/migrator';
+import hashes from '../../drizzle/postgres/hashes.json' with { type: 'json' };
+import journal from '../../drizzle/postgres/meta/_journal.json' with { type: 'json' };
 import { openDatabase } from '../../core/database/adapter.js';
 import { databaseConfig } from '../../core/database/config.js';
 import { migrate } from '../../core/database/migrate.js';
 import { startServer } from '../../index.js';
 import { freshDatabase } from '../../test-support/database.js';
+
+test('PostgreSQL readiness hashes match the SQL files used by Drizzle', () => {
+  const migrationsFolder = fileURLToPath(new URL('../../drizzle/postgres/', import.meta.url));
+  const migrations = readMigrationFiles({ migrationsFolder });
+  assert.deepEqual(hashes, Object.fromEntries(journal.entries.map(({ tag }, index) => [tag, migrations[index].hash])));
+});
+
+test('PostgreSQL startup accepts later migrations but rejects a changed hash at a required timestamp', {
+  skip: !process.env.TEST_PG_URL && 'set TEST_PG_URL',
+}, async t => {
+  const { env } = await freshDatabase(t, process.env.TEST_PG_URL);
+  const config = { ...env, PG_SCHEMA: 'blogroll', BLOGROLL_AUTO_MIGRATE: 'false' };
+  const db = openDatabase(databaseConfig(config));
+  try {
+    await migrate(db);
+    await db.query(`INSERT INTO blogroll.__drizzle_migrations (hash, created_at)
+      SELECT 'future', MAX(created_at) + 1 FROM blogroll.__drizzle_migrations`);
+    const service = await startServer(config);
+    await service.close();
+
+    await db.query('UPDATE blogroll.__drizzle_migrations SET hash = ? WHERE created_at = ?',
+      ['changed', journal.entries[0].when]);
+    await assert.rejects(async () => {
+      const restarted = await startServer(config);
+      await restarted.close();
+    }, /"blogroll".*history does not match/);
+  } finally {
+    await db.close();
+  }
+});
 
 for (const state of ['missing', 'empty']) {
   test(`PostgreSQL startup without automatic migration leaves the ${state} schema untouched`, {

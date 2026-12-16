@@ -3,6 +3,7 @@
 import { getTableName } from 'drizzle-orm';
 import pg from 'pg';
 import mysqlJournal from '../../drizzle/mysql/meta/_journal.json' with { type: 'json' };
+import postgresHashes from '../../drizzle/postgres/hashes.json' with { type: 'json' };
 import postgresJournal from '../../drizzle/postgres/meta/_journal.json' with { type: 'json' };
 import * as mysqlSchema from './mysql-schema.js';
 import * as postgresSchema from './postgres-schema.js';
@@ -95,8 +96,8 @@ export async function assertDatabaseReady(database) {
   if (!hasMigrationLedger(database, tables)) throw new Error(`Database migrations are missing${target}. ${retryInstruction}`);
 
   const history = await migrationHistory(database);
-  if (dialect === 'postgres' && postgresJournal.entries.some(({ when }, index) =>
-    history[index] && Number(history[index].created_at) !== when)) {
+  if (dialect === 'postgres' && postgresJournal.entries.some(({ when, tag }, index) =>
+    history[index] && (Number(history[index].created_at) !== when || history[index].hash !== postgresHashes[tag]))) {
     throw new Error(`Database migrations are incomplete${target}. Migration history does not match this release. Check the configured schema and release version.`);
   }
   if (!journals[dialect].entries.every(({ when }, index) => Number(history[index]?.created_at) === when)) {
