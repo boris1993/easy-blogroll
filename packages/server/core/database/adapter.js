@@ -7,7 +7,7 @@ import { drizzle as postgresDrizzle } from 'drizzle-orm/node-postgres';
 import * as mysqlSchema from './mysql-schema.js';
 import * as postgresSchema from './postgres-schema.js';
 
-export function openDatabase({ dialect, options, schemaName }, { onPool } = {}) {
+export function openDatabase({ dialect, options, schemaName = dialect === 'postgres' ? 'public' : undefined }, { onPool } = {}) {
   const isMysql = dialect === 'mysql';
   const schema = isMysql ? mysqlSchema : postgresSchema;
   const pool = isMysql

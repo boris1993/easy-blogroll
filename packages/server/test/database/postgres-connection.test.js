@@ -6,14 +6,28 @@ import { openDatabase } from '../../core/database/adapter.js';
 import { databaseConfig } from '../../core/database/config.js';
 import { freshDatabase } from '../../test-support/database.js';
 
+function freshPostgres(t) {
+  const url = new URL(process.env.TEST_PG_URL);
+  url.searchParams.delete('schema');
+  return freshDatabase(t, url.href);
+}
+
+test('PostgreSQL defaults to public when opening a pool directly', async () => {
+  const database = openDatabase({ dialect: 'postgres', options: {} });
+  try {
+    assert.equal(database.schemaName, 'public');
+  } finally {
+    await database.close();
+  }
+});
+
 for (const [source, schema] of [['default', 'public'], ['PG_SCHEMA', 'blogroll'], ['URL', 'select']]) {
   test(`PostgreSQL uses the ${source} schema and UTC for queries and transactions`, {
     skip: !process.env.TEST_PG_URL && 'set TEST_PG_URL',
   }, async t => {
-    const { env, root } = await freshDatabase(t, process.env.TEST_PG_URL);
+    const { env, root } = await freshPostgres(t);
     const url = new URL(env.DATABASE_URL);
     await root.query(`ALTER DATABASE ${url.pathname.slice(1)} SET timezone = 'Asia/Shanghai'`);
-    url.searchParams.delete('schema');
     if (source === 'URL') url.searchParams.set('schema', schema);
     if (source === 'PG_SCHEMA') env.PG_SCHEMA = schema;
     const database = openDatabase(databaseConfig({ ...env, DATABASE_URL: url.href }));
@@ -35,7 +49,7 @@ for (const [source, schema] of [['default', 'public'], ['PG_SCHEMA', 'blogroll']
 test('PostgreSQL never falls back to public when the configured schema or table is missing', {
   skip: !process.env.TEST_PG_URL && 'set TEST_PG_URL',
 }, async t => {
-  const { env } = await freshDatabase(t, process.env.TEST_PG_URL);
+  const { env } = await freshPostgres(t);
   const database = openDatabase(databaseConfig({ ...env, PG_SCHEMA: 'blogroll' }));
   try {
     await database.query('CREATE TABLE public.sites AS SELECT 1 AS id');
@@ -55,7 +69,7 @@ test('PostgreSQL never falls back to public when the configured schema or table 
 test('PostgreSQL reapplies the configured schema and UTC after replacing a pooled connection', {
   skip: !process.env.TEST_PG_URL && 'set TEST_PG_URL',
 }, async t => {
-  const { env, root } = await freshDatabase(t, process.env.TEST_PG_URL);
+  const { env, root } = await freshPostgres(t);
   const name = new URL(env.DATABASE_URL).pathname.slice(1);
   await root.query(`ALTER DATABASE ${name} SET timezone = 'Asia/Shanghai'`);
   let pool;
