@@ -13,8 +13,8 @@ import * as mysqlSchema from './mysql-schema.js';
 import * as postgresSchema from './postgres-schema.js';
 import { verifyInterruptedMysqlMigration } from './mysql-recovery.js';
 import {
-  assertDatabaseReady, hasMigrationLedger, installationState, listTables, migrationHistory, migrationLedger,
-  projectTables,
+  assertDatabaseReady, checkPostgresSchema, hasMigrationLedger, installationState, listTables, migrationHistory,
+  migrationLedger, projectTables,
 } from './readiness.js';
 
 const legacyTables = new Set(['blogroll_schema_migrations', 'blogroll_migration_lock']);
@@ -39,14 +39,16 @@ async function unlockDatabase(db) {
 }
 
 async function ensurePostgresSchema(db) {
+  const target = pg.escapeIdentifier(db.schemaName);
+  const exists = await checkPostgresSchema(db, { migrating: true });
   const currentSchema = async () => (await db.query('SELECT current_schema() AS name'))[0].name;
   let name = await currentSchema();
-  if (name === null) {
-    await db.query(`CREATE SCHEMA IF NOT EXISTS ${pg.escapeIdentifier(db.schemaName)}`);
+  if (!exists && name === null) {
+    await db.query(`CREATE SCHEMA IF NOT EXISTS ${target}`);
     name = await currentSchema();
   }
   if (name !== db.schemaName) {
-    throw new Error('PostgreSQL cannot select the configured schema. Check search_path and schema USAGE privileges.');
+    throw new Error(`PostgreSQL cannot select schema ${target}. Check search_path and schema USAGE privileges.`);
   }
 }
 
@@ -93,6 +95,9 @@ export async function migrate(database) {
       const migrations = readMigrationFiles(options);
       if (history.some((row, index) =>
         row.hash !== migrations[index]?.hash || Number(row.created_at) !== migrations[index]?.folderMillis)) {
+        if (!isMysql) {
+          throw new Error(`PostgreSQL schema ${pg.escapeIdentifier(db.schemaName)} migration history does not match this release. Check the configured schema and deploy the matching migration files.`);
+        }
         throw new Error('Database migration history does not match this release. Check that you are deploying the current migration files.');
       }
       const pending = migrations[history.length];
