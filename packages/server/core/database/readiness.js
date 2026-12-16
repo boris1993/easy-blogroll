@@ -26,7 +26,7 @@ export function ledgerName(db) {
 export async function listTables(db) {
   const mysql = db.dialect === 'mysql';
   return db.query(`SELECT table_name AS name, table_schema AS namespace FROM information_schema.tables
-    WHERE table_type = 'BASE TABLE' AND table_schema = ${mysql ? 'DATABASE()' : 'current_schema()'}`);
+    WHERE table_type = 'BASE TABLE' AND table_schema = ${mysql ? 'DATABASE()' : '?'}`, mysql ? [] : [db.schemaName]);
 }
 
 export function hasMigrationLedger(_dialect, tables) {
