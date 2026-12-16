@@ -3,6 +3,11 @@
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import test from 'node:test';
+import { openDatabase } from '../../core/database/adapter.js';
+import { databaseConfig } from '../../core/database/config.js';
+import { migrate } from '../../core/database/migrate.js';
+import { assertDatabaseReady, migrationHistory, migrationLedger, projectTables } from '../../core/database/readiness.js';
+import { freshDatabase } from '../../test-support/database.js';
 
 const migrations = new URL('../../drizzle/postgres/', import.meta.url);
 const qualifiedName = /(?:"(?:[^"]|"")+"|[a-z_][\w$]*)\s*\.\s*["a-z_]/i;
@@ -23,4 +28,61 @@ test('the migration guard catches schema-qualified foreign key targets', () => {
   assert.match('REFERENCES "public"."admins"("id")', qualifiedName);
   assert.match('REFERENCES custom_schema . admins(id)', qualifiedName);
   assert.doesNotMatch('REFERENCES "admins"("id")', qualifiedName);
+});
+
+const live = { skip: !process.env.TEST_PG_URL && 'set TEST_PG_URL' };
+
+async function freshPostgres(t) {
+  const url = new URL(process.env.TEST_PG_URL);
+  url.searchParams.set('schema', 'blogroll');
+  const { env } = await freshDatabase(t, url.href);
+  return openDatabase(databaseConfig(env));
+}
+
+async function assertTables(database, names) {
+  const rows = await database.query(`SELECT schemaname, tablename FROM pg_tables
+    WHERE schemaname NOT IN ('pg_catalog', 'information_schema')`);
+  assert.deepEqual(rows.map(row => row.schemaname + '.' + row.tablename).sort(),
+    names.map(name => 'blogroll.' + name).sort());
+}
+
+test('PostgreSQL creates the configured schema and preserves the installation on repeat migrations', live, async t => {
+  const database = await freshPostgres(t);
+  try {
+    assert.deepEqual(await database.query('SELECT current_schema() AS name'), [{ name: null }]);
+    await migrate(database);
+    await assertTables(database, [migrationLedger, ...projectTables('postgres')]);
+    await assertDatabaseReady(database);
+    const history = await migrationHistory(database);
+    const secrets = () => database.query('SELECT build_secret, totp_encryption_key FROM blogroll.installation_secrets');
+    const before = await secrets();
+
+    await migrate(database);
+    await assertDatabaseReady(database);
+    assert.deepEqual(await migrationHistory(database), history);
+    const after = await secrets();
+    assert.equal(after.length, 1);
+    assert.ok(after[0].build_secret === before[0].build_secret);
+    assert.ok(after[0].totp_encryption_key.equals(before[0].totp_encryption_key));
+  } finally {
+    await database.close();
+  }
+});
+
+test('PostgreSQL rolls back failed DDL and retries after a conflicting view is removed', live, async t => {
+  const database = await freshPostgres(t);
+  try {
+    await database.query('CREATE SCHEMA blogroll');
+    await database.query('CREATE VIEW blogroll.webhooks AS SELECT 1 AS id');
+    await assert.rejects(migrate(database), error => error.cause?.code === '42P07');
+    await assertTables(database, [migrationLedger]);
+    assert.deepEqual(await migrationHistory(database), []);
+
+    await database.query('DROP VIEW blogroll.webhooks');
+    await migrate(database);
+    await assertTables(database, [migrationLedger, ...projectTables('postgres')]);
+    await assertDatabaseReady(database);
+  } finally {
+    await database.close();
+  }
 });
