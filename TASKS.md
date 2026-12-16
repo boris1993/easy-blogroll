@@ -45,26 +45,27 @@ Fresh installs only. Use one new agent per task, in order. Record verification a
 - [x] DB-28 Reject incompatible tables without data loss. 83c4f28, 9 migration tests including three legacy fixtures.
 - [x] DB-29 Ensure no DDL when automatic migration is disabled. 5cc54cf, 2 startup rejections with catalog unchanged.
 - [x] DB-30 Explain missing schema, privilege and history errors. 6c77c32, 25 live checks including HTTP smoke.
-- [x] DB-31 Test separate migration and runtime roles. 11f97e9, restricted runtime SQL write and HTTP read passed, migrator needs database CREATE.
+- [x] DB-31 Test separate migration and runtime roles. 11f97e9, restricted runtime SQL write and HTTP read passed, previous migrator required database CREATE (superseded by DB-38a).
 - [x] DB-32 Reject missing tables despite namesakes. 018f969, 3/3 startup checks, public.webhooks cannot satisfy missing table. Review: 2ebf52b checks required migration hashes on startup, 16 checks passed.
 
 ### Isolation and regression tests
 
-- [ ] DB-33 Support multiple schemas in test fixtures. **In progress**
-- [ ] DB-34 Test independent startup.
-- [ ] DB-35 Test moderation isolation.
-- [ ] DB-36 Test admin, session and passkey isolation.
-- [ ] DB-37 Test secrets and webhook isolation.
-- [ ] DB-38 Test migration history isolation.
-- [ ] DB-39 Test same-schema serialization.
-- [ ] DB-40 Test independent schema migrations.
-- [ ] DB-41 Run MySQL regression tests.
-- [ ] DB-42 Run Wrangler D1 regression tests.
-- [ ] DB-43 Run full suites and measure branch coverage.
+- [x] DB-33 Support multiple schemas in test fixtures. 99f7f6d, 5/5 checks with shared database fixture.
+- [x] DB-34 Test independent startup. 65fe48b, 3 distinct stable identities, 6 HTTP reads.
+- [x] DB-35 Test moderation isolation. 22edf08, 2 live tests, HTTP moderation with simulated Turnstile.
+- [x] DB-36 Test admin, session and passkey isolation. b835641, 3/3 live tests, same WebAuthn RP and cross-schema rejection.
+- [x] DB-37 Test secrets and webhook isolation. 65d9990, 5/5 checks including rotation, TOTP keys and mock webhook deliveries.
+- [x] DB-38 Test migration history isolation. da5d82f, 4 tests including isolated corrupt history.
+- [x] DB-38a Support a single login with ALL on a pre-created PostgreSQL schema for migration and runtime. 5bf0b85, 39 checks passed. Supersedes DB-31. Database CREATE is needed only for a missing schema.
+- [x] DB-39 Test same-schema serialization. 2a60156, same-schema wait and successful release observed on PG 17.
+- [x] DB-40 Test independent schema migrations. 34370fb, 2/2 lock tests.
+- [x] DB-41 Run MySQL regression tests. 30 passed with MySQL filter at 34370fb, including file-level results.
+- [x] DB-42 Run Wrangler D1 regression tests. Admin build passed, local Wrangler enabled, 102 passed and 51 SQL cases deferred to DB-43 at 34370fb.
+- [x] DB-43 Run full suites and measure branch coverage. 34370fb, pnpm server:test 153/153, pnpm test 522/522, branch coverage 96.42%, no skips. Review: 327ef1b bounded lock waits to catch leaked locks, 2/2 tests passed.
 
 ### Documentation and acceptance
 
-- [ ] DB-44 Update DATABASE_SCHEMA.md.
+- [ ] DB-44 Update DATABASE_SCHEMA.md. **In progress**
 - [ ] DB-45 Update README and environment reference.
 - [ ] DB-46 Update English and Chinese Node guides.
 - [ ] DB-47 Update English and Chinese Docker guides and examples.
