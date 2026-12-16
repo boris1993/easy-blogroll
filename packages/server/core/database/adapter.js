@@ -20,7 +20,9 @@ export function openDatabase({ dialect, options, schemaName }, { onPool } = {}) 
       port: 5432, ssl: false, ...options,
       password: () => options.password ?? '',
       client_encoding: 'UTF8', sslnegotiation: 'postgres',
-      max: 5, options: '-c timezone=UTC', ...(onPool ? { idleTimeoutMillis: 1000 } : {}),
+      max: 5,
+      options: `-c timezone=UTC -c search_path=${pg.escapeIdentifier(schemaName)}`,
+      ...(onPool ? { idleTimeoutMillis: 1000 } : {}),
     });
 
   onPool?.(isMysql ? pool.pool : pool);
