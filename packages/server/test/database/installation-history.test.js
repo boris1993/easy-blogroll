@@ -6,7 +6,8 @@ import { openDatabase } from '../../core/database/adapter.js';
 import { databaseConfig } from '../../core/database/config.js';
 import { migrate } from '../../core/database/migrate.js';
 import { assertDatabaseReady, ledgerName, migrationHistory } from '../../core/database/readiness.js';
-import { freshDatabase } from '../../test-support/database.js';
+import { startServer } from '../../index.js';
+import { freshDatabase, freshPostgresSchemas } from '../../test-support/database.js';
 
 for (const type of ['MYSQL', 'PG']) {
   const source = process.env[`TEST_${type}_URL`];
@@ -25,6 +26,40 @@ for (const type of ['MYSQL', 'PG']) {
     }
   });
 }
+
+test('PG confines a damaged migration history to its own schema during migration and startup', {
+  skip: !process.env.TEST_PG_URL,
+}, async t => {
+  const { publicEnv, blogA, blogB } = await freshPostgresSchemas(t);
+  const db = openDatabase(databaseConfig(blogA));
+  try {
+    await migrate(db);
+    const expected = await migrationHistory(db);
+    await db.query('UPDATE blog_a.__drizzle_migrations SET hash = ?', ['changed']);
+    const damaged = await migrationHistory(db);
+    assert.notDeepEqual(damaged, expected);
+
+    for (const env of [publicEnv, blogB]) {
+      const service = await startServer(env);
+      try {
+        assert.deepEqual(await migrationHistory(service.database), expected);
+        await migrate(service.database);
+        assert.deepEqual(await migrationHistory(service.database), expected);
+      } finally {
+        await service.close();
+      }
+    }
+
+    await assert.rejects(migrate(db), /history does not match/);
+    await assert.rejects(async () => {
+      const service = await startServer({ ...blogA, BLOGROLL_AUTO_MIGRATE: 'false' });
+      await service.close();
+    }, /"blog_a".*history does not match/);
+    assert.deepEqual(await migrationHistory(db), damaged);
+  } finally {
+    await db.close();
+  }
+});
 
 test('PG validates the configured ledger even when public comes first in search_path', {
   skip: !process.env.TEST_PG_URL,
