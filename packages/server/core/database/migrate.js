@@ -2,6 +2,7 @@
 
 import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import pg from 'pg';
 import { readMigrationFiles } from 'drizzle-orm/migrator';
 import { drizzle as mysql } from 'drizzle-orm/mysql2';
 import { migrate as migrateMysql } from 'drizzle-orm/mysql2/migrator';
@@ -37,6 +38,18 @@ async function unlockDatabase(db) {
   }
 }
 
+async function ensurePostgresSchema(db) {
+  const currentSchema = async () => (await db.query('SELECT current_schema() AS name'))[0].name;
+  let name = await currentSchema();
+  if (name === null) {
+    await db.query(`CREATE SCHEMA IF NOT EXISTS ${pg.escapeIdentifier(db.schemaName)}`);
+    name = await currentSchema();
+  }
+  if (name !== db.schemaName) {
+    throw new Error('PostgreSQL cannot select the configured schema. Check search_path and schema USAGE privileges.');
+  }
+}
+
 async function initializeInstallation(db, orm, schema) {
   const { admins, settings, installationSecrets } = schema;
   const installation = await installationState(db);
@@ -65,6 +78,7 @@ export async function migrate(database) {
     await lockDatabase(db);
     let migrationError;
     try {
+      if (!isMysql) await ensurePostgresSchema(db);
       const tables = await listTables(db);
       const ledgerExists = hasMigrationLedger(db.dialect, tables);
       const knownTables = new Set(projectTables(db.dialect));
