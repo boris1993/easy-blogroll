@@ -18,16 +18,16 @@ Fresh installs only. Use one new agent per task, in order. Record verification a
 
 ### Connections
 
-- [ ] DB-10 Pass schema to the adapter. **In progress**
-- [ ] DB-11 Configure pool search_path and UTC.
-- [ ] DB-12 Verify schema across queries, transactions and migration connections.
-- [ ] DB-13 Exclude public fallback.
-- [ ] DB-14 Test real PostgreSQL connections.
-- [ ] DB-15 Test reconnects.
+- [x] DB-10 Pass schema to the adapter. 839fab5, 3 live adapter checks.
+- [x] DB-11 Configure pool search_path and UTC. 780c18d, PG public and select, 5 pool connections, UTC and MySQL checks passed.
+- [x] DB-12 Verify schema across queries, transactions and migration connections. 3/3 live checks at 780c18d, including matching backend PIDs.
+- [x] DB-13 Exclude public fallback. b52f45a, PG 17 returned 42P01 for missing schema and table, then read only the intended table.
+- [x] DB-14 Test real PostgreSQL connections. d41ae4e, 4/4 PG connection cases.
+- [x] DB-15 Test reconnects. 00a46fb, 5/5 PG tests including changed backend PID. Review: 494bd11 fixed direct PG calls and test URL conflicts, 6/6 twice plus Vercel pool test passed.
 
 ### Migrations
 
-- [ ] DB-16 Regenerate PostgreSQL baseline and metadata.
+- [ ] DB-16 Regenerate PostgreSQL baseline and metadata. **In progress**
 - [ ] DB-17 Remove fixed public foreign key references.
 - [ ] DB-18 Guard migration SQL against fixed schemas.
 - [ ] DB-19 Create missing schema during migration.
