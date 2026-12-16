@@ -1,6 +1,6 @@
 # Deploy to Vercel
 
-[![Deploy to Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fboris1993%2Fhexo-next-blogroll&root-directory=packages%2Fserver%2Fvercel&env=DATABASE_URL,TURNSTILE_SECRET_KEY,CRON_SECRET,ENABLE_EXPERIMENTAL_COREPACK&envDefaults=%7B%22ENABLE_EXPERIMENTAL_COREPACK%22%3A%221%22%7D)
+[![Deploy to Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fboris1993%2Fhexo-next-blogroll&root-directory=packages%2Fserver%2Fvercel&env=DATABASE_URL,BLOGROLL_ADMIN_PASSWORD,TURNSTILE_SECRET_KEY,CRON_SECRET,ENABLE_EXPERIMENTAL_COREPACK&envDefaults=%7B%22ENABLE_EXPERIMENTAL_COREPACK%22%3A%221%22%7D)
 
 ## Before you deploy
 
@@ -15,11 +15,12 @@ Create an empty MySQL or PostgreSQL database and copy its direct connection URL 
 | Variable | What to enter |
 | --- | --- |
 | `DATABASE_URL` | The direct connection URL of the empty database. |
+| `BLOGROLL_ADMIN_PASSWORD` | A unique password for signing in to the portal. |
 | `TURNSTILE_SECRET_KEY` | Your Turnstile widget's **Secret Key**. |
 | `CRON_SECRET` | A random value generated with `openssl rand -hex 32` for Vercel's daily cleanup job. |
 | `ENABLE_EXPERIMENTAL_COREPACK` | `1` so Vercel uses the pnpm version specified by the project. |
 
-Save the settings and deploy. If the first build has already started, choose **Redeploy** in **Deployments**. When deployment succeeds, open the assigned HTTPS URL, register and sign in as the administrator, then [connect your Hexo site](../connect.md).
+Save the settings and deploy. If the first build has already started, choose **Redeploy** in **Deployments**. When deployment succeeds, open the assigned HTTPS URL, sign in with the owner password, then [connect your Hexo site](../connect.md).
 
 If the build fails, check that deployment's **Build Logs** for migration errors. If the service returns `503`, confirm that the production migrations ran and see [Troubleshooting](../troubleshooting.md).
 
@@ -36,3 +37,5 @@ If the preview site will accept link submissions, also set its `TURNSTILE_SECRET
 ## Import an existing repository manually
 
 If you already have a copy of the project repository, choose **Add New → Project** in Vercel. Find your repository, click **Import**, and use the same settings above to create the project.
+
+Configure a separate `BLOGROLL_ADMIN_PASSWORD` for previews. Use a different password from production.

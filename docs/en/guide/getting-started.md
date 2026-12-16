@@ -10,7 +10,9 @@ If your Hexo blog uses NexT, you can accept link exchange requests on your blogr
 
 See the [Cloudflare widget setup guide](https://developers.cloudflare.com/turnstile/get-started/widget-management/dashboard/) for details about the dashboard fields.
 
-## 2. Deploy the service and register an administrator
+## 2. Deploy the service and sign in
+
+Use a fresh database for this release. Set a unique runtime secret named `BLOGROLL_ADMIN_PASSWORD` on the server. Keep it out of the Hexo configuration and build environment.
 
 Choose where to deploy the service. It stores submissions and gives you an admin panel to review them.
 
@@ -21,7 +23,7 @@ Choose where to deploy the service. It stores submissions and gives you an admin
 | Your own server with Docker | [Use Docker](./deploy/docker.md) |
 | Your computer with Node.js for a local trial | [Run locally](./deploy/node.md) |
 
-Open the service URL after deploying. Follow the registration prompt to create the administrator account, then sign in. Save the base URL, such as `https://blogroll.example.com`, for the NexT setup.
+Open the service URL after deploying. Sign in using the password you configured during deployment. Save the base URL, such as `https://blogroll.example.com`, for the NexT setup.
 
 ## 3. Connect your blog and test it
 

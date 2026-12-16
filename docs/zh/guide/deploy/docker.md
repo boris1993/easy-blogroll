@@ -6,6 +6,8 @@
 
 在仓库根目录创建 `.env`，写入 `DATABASE_URL` 和 `TURNSTILE_SECRET_KEY`。前者是容器可以访问的数据库直连地址，后者是 Turnstile 小组件的 **Secret Key**。请将凭据留在本机。
 
+在同一文件设置站长密码 `BLOGROLL_ADMIN_PASSWORD`。如使用 Docker Secret，可改用 `BLOGROLL_ADMIN_PASSWORD_FILE` 指定容器内挂载的密码文件路径。
+
 在仓库根目录构建并启动容器。
 
 ```sh
@@ -14,7 +16,7 @@ docker run --name blogroll-local --env-file .env -e NODE_ENV=development \
   -p 127.0.0.1:3000:3000 hexo-next-blogroll
 ```
 
-容器在开放端口前应用数据库迁移。打开 [http://localhost:3000](http://localhost:3000)，注册并登录管理员账号。容器启动失败时运行 `docker logs blogroll-local`。如果 Docker 通过桥接网关转发本机请求，导致服务返回 `403`，将容器看到的网关 IP 填入 `.env` 中的 `TRUSTED_PROXY_IPS`，再用更新后的环境变量创建容器。见[故障排查](../troubleshooting.md)。
+容器在开放端口前应用数据库迁移。打开 [http://localhost:3000](http://localhost:3000)，使用站长密码登录。容器启动失败时运行 `docker logs blogroll-local`。如果 Docker 通过桥接网关转发本机请求，导致服务返回 `403`，将容器看到的网关 IP 填入 `.env` 中的 `TRUSTED_PROXY_IPS`，再用更新后的环境变量创建容器。见[故障排查](../troubleshooting.md)。
 
 ## 配置生产 HTTPS
 
@@ -38,7 +40,7 @@ docker run --name blogroll-local --env-file .env -e NODE_ENV=development \
    }
    ```
 
-4. 打开你的 HTTPS 地址，注册并登录管理员账号，然后[连接 Hexo 站点](../connect.md)。
+4. 打开你的 HTTPS 地址，使用站长密码登录，然后[连接 Hexo 站点](../connect.md)。
 
 ## 单独运行数据库迁移
 

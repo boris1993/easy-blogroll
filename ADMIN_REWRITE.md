@@ -1,6 +1,6 @@
 # Blogroll 管理端重写准备
 
-本稿记录调研、已确认的业务规则和实施建议，现行行为仍以 [APIS.md](APIS.md) 和 [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md) 为准。范围包括登录、友链管理和设置，访客表单与 Hexo 生成流程保持不变。
+本稿保留开发前的调研和业务决策。实现与验收进度见 [TASKS.md](TASKS.md)，现行行为仍以 [APIS.md](APIS.md) 和 [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md) 为准。范围包括登录、友链管理和设置，访客表单与 Hexo 生成流程保持不变。
 
 设计输入为 Blogroll-design.zip（SHA-256 `55a9429664fcca9544cb81b6e36d76a6c67d76f7ecffed1137e704538ac38fc6`）。三页联动参考 `design/prototypes/settings/v6/`，桌面图参考 `design/screenshots/desktop/` 的 AUTH v2、LINKS v13、SETTINGS v6。原型的模拟凭据、示例数据、浏览器内 Webhook 存储和模拟成功路径仅适用于演示。
 
@@ -54,7 +54,7 @@
 
 ## 建议的接口变更清单
 
-以下路径用于实施评审，当前服务尚未变更。管理接口路径省略 `/api/admin/v1` 前缀。
+以下为实施前的接口建议，实际契约见 [APIS.md](APIS.md)。管理接口路径省略 `/api/admin/v1` 前缀。
 
 | 路径 | 输入与输出建议 | 副作用与失败验收 |
 | --- | --- | --- |

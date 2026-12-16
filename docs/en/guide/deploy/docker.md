@@ -6,6 +6,8 @@ Have Docker, an empty MySQL or PostgreSQL database, and your blog's Turnstile wi
 
 Create a `.env` file in the repository root with `DATABASE_URL` and `TURNSTILE_SECRET_KEY`. Use a direct database connection URL the container can reach and the **Secret Key** of your Turnstile widget. Keep the credentials on your machine.
 
+In the same file, set the owner password as `BLOGROLL_ADMIN_PASSWORD`. For a mounted Docker secret, set `BLOGROLL_ADMIN_PASSWORD_FILE` to its path inside the container instead.
+
 Build and run the container from the repository root.
 
 ```sh
@@ -14,7 +16,7 @@ docker run --name blogroll-local --env-file .env -e NODE_ENV=development \
   -p 127.0.0.1:3000:3000 hexo-next-blogroll
 ```
 
-The container applies database migrations before opening its port. Open [http://localhost:3000](http://localhost:3000), then register and sign in as the administrator. If the container fails to start, run `docker logs blogroll-local`. If Docker forwards local requests through its bridge gateway and the service returns `403`, set `TRUSTED_PROXY_IPS` in `.env` to the gateway IP the container sees, then recreate the container with the updated environment. See [Troubleshooting](../troubleshooting.md).
+The container applies database migrations before opening its port. Open [http://localhost:3000](http://localhost:3000), then sign in with the owner password. If the container fails to start, run `docker logs blogroll-local`. If Docker forwards local requests through its bridge gateway and the service returns `403`, set `TRUSTED_PROXY_IPS` in `.env` to the gateway IP the container sees, then recreate the container with the updated environment. See [Troubleshooting](../troubleshooting.md).
 
 ## Configure HTTPS for production
 
@@ -38,7 +40,7 @@ Join the application container and your HTTPS reverse proxy to the same private 
    }
    ```
 
-4. Open your HTTPS URL, register and sign in as the administrator, then [connect your Hexo site](../connect.md).
+4. Open your HTTPS URL, sign in with the owner password, then [connect your Hexo site](../connect.md).
 
 ## Run database migrations separately
 

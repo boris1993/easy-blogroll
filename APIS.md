@@ -121,35 +121,23 @@ A failed request, an unsuccessful HTTP status, invalid JSON or a JSON root other
 Within a valid array, the generator logs a warning for each invalid or unrenderable row and skips it. Valid rows retain their order.
 An empty array generates zero entries at the marker. Imported links can include HTTP or relative references. An empty description or favicon is emitted as an empty field so Hexo can apply the active NexT block defaults.
 
-## Admin registration and sign-in
+## Admin sign-in
 
-`GET /` redirects to `/admin`. The admin routes then select registration, login or link management based on the account and session.
+`GET /` redirects to `/admin`. An unauthenticated visit to either protected page redirects to `/admin/login`. A signed-in visit to the login page redirects to `/admin`.
 The service derives the public origin from the platform request URL or the Node connection and validated host, using forwarded protocol only from a trusted reverse proxy.
 Use HTTPS in production. Local development may use an HTTP loopback origin. The service checks browser writes against the derived origin and uses it for session cookie security and the WebAuthn relying party ID.
 Use `http://localhost` with the development port to test passkeys. Passkey options return `503 PASSKEY_UNAVAILABLE` when the origin uses a literal IP address.
 
 | Method and path                      | Request                                            | Success                                                                                           |
 |--------------------------------------|----------------------------------------------------|---------------------------------------------------------------------------------------------------|
-| `POST /api/v1/register`              | `{"username":"alice","password":"<new password>"}` | `201 {"username":"alice"}`. The portal then opens login.                                          |
-| `POST /api/v1/login`                 | Password or passkey variant below                  | `200 {"username":"alice","recoveryCodeRotated":false}` and a fresh session cookie.                |
+| `POST /api/v1/login`                 | Password or passkey variant below                  | `200 {"recoveryCodeRotated":false}` and a fresh session cookie.                |
 | `POST /api/v1/login/passkey/options` | `{}`                                               | `200` with `flowId` and WebAuthn `publicKey` request options.                                     |
-| `GET /api/admin/v1/session`          | No body                                            | `200 {"username":"alice"}` for a valid session.                                                   |
+| `GET /api/admin/v1/session`          | No body                                            | `204` for a valid session.                                                   |
 | `POST /api/v1/logout`                | No body                                            | `204`. Destroy the current session and expire the cookie. Repeated logout also clears the cookie. |
 
-Registration is open only while the admin table is empty.
-Once occupied, return the ordinary `404 NOT_FOUND`, including for a concurrent request that encounters the newly created account.
-When no admin exists, opening the login page redirects to registration.
-Once an admin exists, opening the registration page redirects to login.
-The login page redirects an authenticated admin to link management and otherwise shows the login form.
-Deleting the admin row reopens registration.
+The installer creates a single owner identity. Configure the runtime secret `BLOGROLL_ADMIN_PASSWORD` on each instance. Missing or empty credentials return `503 ADMIN_PASSWORD_NOT_CONFIGURED` on admin pages, login, passkey options and protected APIs. No registration or password-update API is available. Changing the platform password invalidates sessions and outstanding authentication flows when the new configuration initializes. Retire previous deployments before switching credentials.
 
-Usernames are trimmed, case-sensitive and 1 to 64 Unicode code points.
-New passwords accept 6 to 128 Unicode code points in one line, including spaces. The six-character minimum is a project requirement.
-Preserve spaces and hash the password with Argon2id.
-The same rules apply on password change.
-[NIST password requirements](https://pages.nist.gov/800-63-4/sp800-63b.html#passwordver) · [Argon2](https://www.rfc-editor.org/rfc/rfc9106.html)
-
-- **Password.** Send `{"method":"password","username":"alice","password":"…"}`.
+- **Password.** Send `{"method":"password","password":"…"}`.
   If the password is correct and TOTP is enabled, a missing second factor returns `401 SECOND_FACTOR_REQUIRED`.
   Resubmit the credentials with exactly one of `totpCode` (six decimal digits as a string) or `recoveryCode` (string).
   Invalid credentials return `401 INVALID_CREDENTIALS`.
@@ -181,15 +169,15 @@ Every route under `/api/admin/v1` requires a valid admin session.
 Omitting `status` or passing `status=all` returns pending and approved sites whose `deletedAt` is null.
 The `pending` and `approved` filters each return only non-deleted sites in the selected state.
 Only `status=deleted` returns sites in the trash, regardless of their previous approval state.
-Exclude expired trash entries from all views.
+Trashed sites remain until the owner explicitly purges them.
 
 Trim `q` and match it as a literal substring of the site name, description or site URL.
 Ignore case for text search.
 `%` and `_` are literal characters.
-Apply both `status` and `q` before calculating `total` and paginating.
+Apply `q` first and report matching counts for all four categories in `counts`. The `all` count excludes deleted sites. Set `total` to the count for the selected status before paginating. Imported sites use their insertion time for `createdAt`.
 Order by ID descending.
 An out-of-range page returns an empty `items` array and the filtered `total`.
-Each item includes the four public site fields plus `id`, effective `status`, boolean `isApproved` and nullable `deletedAt`.
+Each item includes the four public site fields plus `id`, effective `status`, boolean `isApproved`, UTC creation timestamp `createdAt` and nullable `deletedAt`.
 For a deleted item, `status` is `deleted` and `deletedAt` gives the deletion time.
 Its retained `isApproved` value shows whether restoring it will publish it or return it to review.
 
@@ -207,9 +195,11 @@ The default request `GET /api/admin/v1/sites?q=Hexo` returns only the pending si
       "faviconUrl": "https://example.com/favicon.ico",
       "status": "pending",
       "isApproved": false,
+      "createdAt": "2026-12-15T10:28:00.000Z",
       "deletedAt": null
     }
   ],
+  "counts": {"all":1,"pending":1,"approved":0,"deleted":1},
   "page": 1,
   "limit": 10,
   "total": 1
@@ -244,14 +234,16 @@ The response contains `changedCount`, `approvedListChanged` and a `skipped` arra
 
 Require a nonempty set of distinct positive IDs for bulk requests.
 Validate all targets and perform the operation in one transaction.
-A missing or expired target returns `404 NOT_FOUND`.
+A missing target returns `404 NOT_FOUND`.
 Approving a deleted site returns `409 SITE_DELETED`.
 Either error rolls back the entire batch.
 Single and bulk approval are idempotent.
 A batch of live pending and approved sites approves only the pending rows.
 Deleting an already deleted site or restoring a live site also succeeds with no change.
 Repeated deletion preserves the original deletion time.
-Restoration before the 30-day deadline clears only `deleted_at`.
+Restoration clears only `deleted_at`.
+
+`POST /api/admin/v1/site/purge` takes `{"ids":[12,15]}` for one or more distinct positive IDs. All rows must be in the trash. A missing row returns `404 NOT_FOUND` and an active row returns `409 SITE_NOT_DELETED`. Failure leaves all rows intact. Success permanently removes the rows, frees their URLs and returns `200 {"changedCount":2,"approvedListChanged":false}` for this example. It leaves the public revision and pending deployment prompt unchanged.
 
 Single and bulk operations return `200` with `changedCount` and `approvedListChanged`.
 For example, approving two pending sites returns `{"changedCount":2,"approvedListChanged":true}`.
@@ -259,7 +251,7 @@ Count only rows that actually changed.
 Set the flag if any site entered or left the published list.
 When all selected live sites are already approved, approval returns `changedCount: 0` and `approvedListChanged: false`.
 After a change to the published list commits, invalidate its cache before the portal can offer deployment.
-Offer deployment only when the flag is true, webhooks are enabled and at least one target is configured.
+Offer deployment only when the flag is true and at least one target is configured.
 Keep the confirmation toast open until the admin confirms or dismisses it.
 Confirmation calls the deploy endpoint.
 Dismissal preserves the changes without dispatching.
@@ -267,13 +259,12 @@ The manual deploy button uses the same endpoint.
 
 ## Account settings
 
-All routes in this section are relative to `/api/admin/v1`. Read the signed-in username from `GET /session`.
+All routes in this section are relative to `/api/admin/v1`.
 
 | Method and path | Request | Success |
 | --- | --- | --- |
 | `GET /settings/build-secret` | No body | `200 {"secret":"…"}`. Reveals the current build secret to the authenticated admin. |
 | `POST /settings/build-secret/reset` | `{}` | `200 {"secret":"…"}`. Atomically replaces the current build secret. |
-| `PATCH /settings/password` | `currentPassword`, `newPassword` | `204`. Verify the current password, update its hash and revoke other sessions. |
 
 ## TOTP management
 
@@ -284,19 +275,17 @@ All routes in this section are relative to `/api/admin/v1`. The service initiali
 | `GET /totp` | No body | `200 {"totpEnabled":false}`. Returns the current enrollment status. |
 | `POST /totp/setup` | `{}` | `200` with `flowId` and `otpauthUri` for a QR code or manual entry. Enrollment is pending. |
 | `POST /totp/confirm` | `flowId`, `totpCode` | `200 {"recoveryCode":"…"}`. Verify the code, activate TOTP and issue one recovery code atomically. |
-| `POST /totp/disable` | `{"totpCode":"123456"}` | `204`. Verify the current TOTP code and remove the enrollment and recovery code atomically. |
+| `POST /totp/disable` | `{"currentPassword":"…"}` | `204`. Verify the owner password and remove the enrollment and recovery code atomically. |
 | `GET /totp/recovery-code` | No body | `200 {"recoveryCode":"…"}` |
-| `POST /totp/recovery-code` | `{}` | `200 {"recoveryCode":"…"}`. Replace the previous code. |
+| `POST /totp/recovery-code` | `{"currentPassword":"…"}` | `200 {"recoveryCode":"…"}`. Replace the previous code. |
 
 Use six-digit TOTP with a 30-second time step and HMAC-SHA-1 for authenticator app compatibility.
 Accept at most one step of clock drift in either direction and consume each accepted step once.
 A setup cannot replace an active enrollment (`409 TOTP_ALREADY_ENABLED`).
 Disabling TOTP and recovery-code operations require active TOTP (`409 TOTP_DISABLED`).
-To disable TOTP, send the current six-digit authenticator code in the JSON body.
-A missing `totpCode` returns `400 REQUIRED` with `field: "totpCode"`.
-An incorrect, expired or already used code returns `400 INVALID_TOTP`.
+Disabling TOTP and replacing the recovery code both require the current platform password. Missing or incorrect passwords return `401 INVALID_CREDENTIALS` with `field` set to `currentPassword`. An expired session returns `401 UNAUTHENTICATED`.
 On failure, keep the enrollment and recovery code.
-On success, also clear any pending TOTP setup for the admin.
+Successful disablement also clears any pending TOTP setup for the admin.
 An invalid or expired enrollment flow returns `400 INVALID_FLOW`.
 An invalid confirmation code returns `400 INVALID_TOTP`.
 [TOTP specification](https://www.rfc-editor.org/rfc/rfc6238.html)
@@ -312,10 +301,10 @@ Verify the challenge, expected origin, RP ID, user verification and credential o
 
 | Method and path | Request | Success |
 | --- | --- | --- |
-| `GET /passkeys` | No body | `200` with an array of `{"id":3,"name":"Laptop"}` objects. |
+| `GET /passkeys` | No body | `200` with an array of `{"id":3,"name":"Laptop","registeredAt":"2026-12-15T10:28:00.000Z"}` objects. |
 | `POST /passkeys/options` | `{}` | `200` with `flowId` and WebAuthn `publicKey` creation options. |
-| `POST /passkeys` | `flowId`, `credential` from `navigator.credentials.create` in registration JSON form, optional `name` and `locale` | `201 {"id":3,"name":"1Password"}` |
-| `PATCH /passkeys/{ID}` | `{"name":"Laptop"}` | `200 {"id":3,"name":"Laptop"}` |
+| `POST /passkeys` | `flowId`, `credential` from `navigator.credentials.create` in registration JSON form, optional `name` and `locale` | `201 {"id":3,"name":"1Password","registeredAt":"2026-12-15T10:28:00.000Z"}` |
+| `PATCH /passkeys/{ID}` | `{"name":"Laptop"}` | `200 {"id":3,"name":"Laptop","registeredAt":"2026-12-15T10:28:00.000Z"}` |
 | `DELETE /passkeys/{ID}` | No body | `204` |
 
 A duplicate passkey returns `409 PASSKEY_EXISTS`.
@@ -329,17 +318,13 @@ The [bundled catalog](packages/server/core/admin/passkey-provider-names.json) us
 ## Deployment webhooks
 
 All routes below are relative to `/api/admin/v1`.
-`webhooksEnabled` is one installation-wide switch, initially `false`.
-Enabling it with zero targets is valid and the settings page shows a warning.
-Disable deployment controls while the switch is off or no targets are configured.
+Every configured target participates in deployment. With no targets the portal directs the owner to Settings.
 A webhook has a nonempty display `name` and an absolute HTTPS `url` without userinfo or fragment.
 Preserve the path and query because they may carry a provider token.
 Webhook management responses identify a target by `id`, `name` and `hostname`, keeping the full URL server-side.
 
 | Method and path | Request | Success |
 | --- | --- | --- |
-| `GET /webhooks/status` | No body | `200 {"webhooksEnabled":false}`. Returns the current switch value. |
-| `PATCH /webhooks/status` | `{"webhooksEnabled":true}` | `200 {"webhooksEnabled":true}` |
 | `GET /webhooks` | No body | `200` with an array of `{"id":4,"name":"Publish blog","hostname":"deploy.example.com"}` objects. |
 | `POST /webhooks` | `name`, `url` | `201` with the created target summary. |
 | `PATCH /webhooks/{ID}` | `name` and/or `url` | `200` with the updated summary. Omitted fields retain their values. |
@@ -347,9 +332,7 @@ Webhook management responses identify a target by `id`, `name` and `hostname`, k
 | `POST /webhooks/deploy` | `{}` | `200` with delivery results after all configured calls settle. |
 
 Each deployment request accepts an empty JSON object and calls every target configured at the start of dispatch.
-If the switch is off, return `409 WEBHOOKS_DISABLED`.
-If it is on and there are no targets, return `409 NO_WEBHOOKS`.
-Both errors occur before dispatch.
+With no configured targets return `409 NO_WEBHOOKS` before dispatch.
 
 For each configured target, make an asynchronous HTTPS `POST` with an empty body and a 10-second timeout.
 Keep the incoming request open until outcomes are available.
@@ -381,7 +364,7 @@ Return all results, including on partial or total delivery failure.
 ```
 
 Per-target failure codes are `HTTP_ERROR`, `TIMEOUT` and `NETWORK_ERROR`.
-The portal shows a success toast when all targets accept the trigger.
+Report accepted and failed request counts. Acceptance confirms only the request, not completion of the build.
 On partial or total failure, the toast names the failed targets and uses each result code to select a plain-language message in the admin's language. Include any available HTTP status as a supporting detail.
 Keep the retry prompt open until the admin retries or dismisses it.
 Retry by sending `{}` to `POST /webhooks/deploy` again.

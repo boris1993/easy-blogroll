@@ -1,6 +1,6 @@
 # 部署到 Vercel
 
-[![部署到 Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fboris1993%2Fhexo-next-blogroll&root-directory=packages%2Fserver%2Fvercel&env=DATABASE_URL,TURNSTILE_SECRET_KEY,CRON_SECRET,ENABLE_EXPERIMENTAL_COREPACK&envDefaults=%7B%22ENABLE_EXPERIMENTAL_COREPACK%22%3A%221%22%7D)
+[![部署到 Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fboris1993%2Fhexo-next-blogroll&root-directory=packages%2Fserver%2Fvercel&env=DATABASE_URL,BLOGROLL_ADMIN_PASSWORD,TURNSTILE_SECRET_KEY,CRON_SECRET,ENABLE_EXPERIMENTAL_COREPACK&envDefaults=%7B%22ENABLE_EXPERIMENTAL_COREPACK%22%3A%221%22%7D)
 
 ## 部署前准备
 
@@ -15,11 +15,12 @@
 | 变量 | 填写内容 |
 | --- | --- |
 | `DATABASE_URL` | 空数据库的直连地址。 |
+| `BLOGROLL_ADMIN_PASSWORD` | 登录管理后台的站长密码。 |
 | `TURNSTILE_SECRET_KEY` | Turnstile 小组件的 **Secret Key**。 |
 | `CRON_SECRET` | 用 `openssl rand -hex 32` 生成一个随机值，供 Vercel 每日清理任务使用。 |
 | `ENABLE_EXPERIMENTAL_COREPACK` | `1`，让 Vercel 使用项目指定的 pnpm 版本。 |
 
-保存设置后部署。如果首次构建已经开始，可以在 **Deployments** 中选择 **Redeploy**。部署成功后打开分配的 HTTPS 地址，注册并登录管理员账号，然后[接入 NexT](../connect.md)。
+保存设置后部署。如果首次构建已经开始，可以在 **Deployments** 中选择 **Redeploy**。部署成功后打开分配的 HTTPS 地址，使用站长密码登录，然后[接入 NexT](../connect.md)。
 
 构建失败时，从该次部署的 **Build Logs** 查看迁移错误。访问服务返回 `503` 时，确认生产迁移已完成，并查看[常见问题](../troubleshooting.md)。
 
@@ -36,3 +37,5 @@ pnpm --dir packages/server db:migrate
 ## 手动导入已有仓库
 
 如果你已经有项目的仓库副本，可以在 Vercel 选择 **Add New → Project**，找到该仓库并点击 **Import**，参照上面的设置创建项目。
+
+预览环境请单独设置 `BLOGROLL_ADMIN_PASSWORD`，与生产环境使用不同的密码。

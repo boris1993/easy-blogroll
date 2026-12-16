@@ -8,6 +8,7 @@ Set these environment variables in your terminal, replacing the sample values wi
 
 ```sh
 export DATABASE_URL='postgresql://user:password@localhost/blogroll'
+export BLOGROLL_ADMIN_PASSWORD='replace-with-a-unique-password'
 export TURNSTILE_SECRET_KEY='your-turnstile-secret'
 ```
 
@@ -19,7 +20,7 @@ pnpm --dir packages/server build
 NODE_ENV=development HOST=127.0.0.1 pnpm --dir packages/server start
 ```
 
-The service applies database migrations and initializes installation keys at startup. Open [http://127.0.0.1:3000](http://127.0.0.1:3000), register and sign in as the administrator, then follow [Connect your Hexo site](../connect.md) to configure the plugin. If startup fails, check the terminal output and [Troubleshooting](../troubleshooting.md).
+The service applies database migrations and initializes installation keys at startup. Open [http://127.0.0.1:3000](http://127.0.0.1:3000), sign in with the owner password, then follow [Connect your Hexo site](../connect.md) to configure the plugin. If startup fails, check the terminal output and [Troubleshooting](../troubleshooting.md).
 
 ## Run database migrations separately
 

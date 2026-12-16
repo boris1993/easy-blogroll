@@ -1,5 +1,9 @@
 # Troubleshooting
 
+## Missing owner password
+
+Set the runtime secret `BLOGROLL_ADMIN_PASSWORD` on your deployment platform and redeploy. Workers need this secret at runtime even if it is set for the build.
+
 ## The submission form is missing
 
 In your Hexo blog directory, confirm that the plugin is installed and the site uses NexT. Open `_config.next.yml` and check that `blogroll.enable` is `true`. If `blogrollPage` is `friends`, add `{% blogroll_submit_form %}` once to `source/friends/index.md`. Put it outside the `linkgrid` block and outside any Markdown code block.
@@ -15,7 +19,7 @@ Run `pnpm exec hexo generate --bail` from the blog directory and check the outpu
 
 ## The site URL has already been submitted
 
-Search for the URL in **Manage links** under **All** and **Deleted**. You can review a pending submission directly. A deleted submission can be restored within 30 days. Confirm it appears under **Approved** if you want it published. The server also treats URLs that normalize to the same address as duplicates, such as URLs that differ only in the capitalization of the domain. See [Manage links](manage.md).
+Search for the URL in **Manage links** under **All** and **Deleted**. You can review a pending submission directly. A deleted submission can be restored until permanently removed. Confirm it appears under **Approved** if you want it published. The server also treats URLs that normalize to the same address as duplicates, such as URLs that differ only in the capitalization of the domain. See [Manage links](manage.md).
 
 ## Hexo reports a missing secret or HTTP 401
 
@@ -43,7 +47,7 @@ After fixing the connection or migration, reopen the portal and confirm you can 
 
 ## A deployment webhook fails
 
-- If **Deploy now** is unavailable, open **Settings**, find **Deployment webhooks**, turn on **Enable deployment webhooks** and add at least one hook.
+- If no targets are available, add a webhook in **Settings** under **Blog deployment**.
 - If the host did not accept the trigger, use the failed hook name and HTTP status to check the URL, branch and whether the hook is still active. To replace it, click **Edit** next to the hook, enter the new HTTPS URL and click **Save changes**.
 - If the connection failed, check that the blog host is available and the server can reach the hook. If the trigger timed out, check whether the blog host already started a build before retrying.
 

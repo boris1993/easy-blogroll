@@ -8,6 +8,7 @@
 
 ```sh
 export DATABASE_URL='postgresql://user:password@localhost/blogroll'
+export BLOGROLL_ADMIN_PASSWORD='replace-with-a-unique-password'
 export TURNSTILE_SECRET_KEY='your-turnstile-secret'
 ```
 
@@ -19,7 +20,7 @@ pnpm --dir packages/server build
 NODE_ENV=development HOST=127.0.0.1 pnpm --dir packages/server start
 ```
 
-服务启动时会应用数据库迁移并初始化密钥。打开 [http://127.0.0.1:3000](http://127.0.0.1:3000)，注册并登录管理员账号，再按[连接 Hexo 站点](../connect.md)配置插件。启动失败时，查看终端输出和[故障排查](../troubleshooting.md)。
+服务启动时会应用数据库迁移并初始化密钥。打开 [http://127.0.0.1:3000](http://127.0.0.1:3000)，使用站长密码登录，再按[连接 Hexo 站点](../connect.md)配置插件。启动失败时，查看终端输出和[故障排查](../troubleshooting.md)。
 
 ## 单独运行数据库迁移
 

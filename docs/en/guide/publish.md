@@ -13,11 +13,10 @@ Run the Hexo generation step each time. The plugin fetches the list even when th
 
 If your blog host offers a hook that starts a new build, you can add it to the blogroll portal. Copy the hook URL for the production branch of the project that hosts your Hexo blog. The endpoint must accept an HTTPS POST with an empty body. Keep the URL private, as it typically contains the credentials needed to trigger a deployment. [Cloudflare Pages Deploy Hooks](https://developers.cloudflare.com/pages/configuration/deploy-hooks/) · [Vercel Deploy Hooks](https://vercel.com/docs/deploy-hooks)
 
-1. In the admin portal, open **Settings** and find **Deployment webhooks**.
-2. Under **Add webhook**, fill in **Webhook name** and **Webhook URL**, then click **Add webhook**.
-3. Turn on **Enable deployment webhooks**.
-4. Click **Deploy now** at the top of the page to test the hook. When you see **All webhooks triggered successfully**, check the blog host's build logs and deployment result, then open the live blogroll page.
+1. In **Settings**, open **Blog deployment** and add a webhook with its name and HTTPS URL.
+2. Return to **Manage links**, click **Redeploy blog** and confirm. This sends one request to every configured target.
+3. Check the delivery counts, then verify the build and publication on the hosting platform. A successful request only confirms that the platform accepted it.
 
-With webhooks enabled, the portal offers to deploy when an action changes the list of approved, live links. Click **Deploy now** in the prompt, or dismiss it and use the button at the top of the page later. **Deploy now** requires webhooks to be enabled and at least one hook to be configured.
+When the published list changes, choose **Deploy now** or **Later**. Without a webhook you can still build the blog manually.
 
 If you see **There was a problem triggering webhooks**, find the failed hook by name and check the deployment history at your blog host. Click **Retry all webhooks** if needed. This calls every currently configured hook, including any that previously succeeded. Your saved link changes are kept. See [Troubleshooting](troubleshooting.md) for help with trigger errors.

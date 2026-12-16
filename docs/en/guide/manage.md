@@ -4,7 +4,7 @@ Sign in to the admin portal and open **Manage links**. Visitor submissions appea
 
 ## Find, approve and delete links
 
-Use **Search links** to find a site by name, description or URL. Use **Status** to narrow the results.
+Use **Search links** to find a site by name, description or URL. Category counts reflect your search. Select a category to narrow the results.
 
 | Status | Shows |
 | --- | --- |
@@ -13,9 +13,10 @@ Use **Search links** to find a site by name, description or URL. Use **Status** 
 | **Approved** | Links available to the next build |
 | **Deleted** | Links still available to restore |
 
-- To review a submission, open the site's URL from the table. Click **Approve** on the links you want to publish.
+- To review a submission, select the site name and open its URL in the details. Click **Approve** on the links you want to publish.
 - To reject a submission or take down an approved link, click **Delete** in its row. An approved link will disappear from the generated list the next time you publish the blog.
-- To undo a deletion, switch to **Deleted** and click **Restore** within 30 days of deletion. A previously approved link is available to the next build. A previously pending link still needs approval. After 30 days, the link can no longer be restored.
+- To undo a deletion, switch to **Deleted** and click **Restore**. A previously approved link is available to the next build. A previously pending link still needs approval.
+- Deleted links remain in the trash indefinitely. To remove one or more permanently, select **Delete permanently** and confirm. This cannot be undone.
 
 For bulk changes, select multiple rows or use the checkbox in the table heading to select the current page. Then click **Approve**, **Delete** or **Restore**. Each action applies to eligible links in your selection. Changing the page or filters clears the selection.
 
