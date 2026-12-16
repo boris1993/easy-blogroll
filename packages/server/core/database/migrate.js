@@ -19,14 +19,14 @@ import {
 
 const legacyTables = new Set(['blogroll_schema_migrations', 'blogroll_migration_lock']);
 const mysqlLock = "CONCAT('blogroll:', LEFT(SHA2(DATABASE(), 256), 54))";
-const postgresLock = "hashtext('blogroll-drizzle-migrations')";
+const postgresLock = "hashtextextended('blogroll-drizzle-migrations:' || current_database() || ':' || ?::text, 0)";
 
 async function lockDatabase(db) {
   if (db.dialect === 'mysql') {
     const [lock] = await db.query(`SELECT GET_LOCK(${mysqlLock}, 120) AS locked`);
     if (Number(lock?.locked) !== 1) throw new Error('Cannot acquire the database migration lock. Retry after the current migration finishes.');
   } else {
-    await db.query(`SELECT pg_advisory_lock(${postgresLock})`);
+    await db.query(`SELECT pg_advisory_lock(${postgresLock})`, [db.schemaName]);
   }
 }
 
@@ -34,7 +34,7 @@ async function unlockDatabase(db) {
   if (db.dialect === 'mysql') {
     await db.query(`SELECT RELEASE_LOCK(${mysqlLock})`);
   } else {
-    await db.query(`SELECT pg_advisory_unlock(${postgresLock})`);
+    await db.query(`SELECT pg_advisory_unlock(${postgresLock})`, [db.schemaName]);
   }
 }
 
