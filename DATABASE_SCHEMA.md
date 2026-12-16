@@ -127,7 +127,7 @@ Migration initializes the fixed administrator ID and random user handle once. A 
 
 ## `admin_credential_state`
 
-The second migration creates a single optional row. Its primary key `admin_id` references `admins.id` with cascading deletion. The 32-byte `marker` is derived from the runtime password and the installation's random WebAuthn handle using three sequential PBKDF2-SHA512 passes of 100,000 iterations each. Protect it as password verification data. Login checks the runtime secret directly.
+This table holds one optional row. PostgreSQL includes it in the baseline migration. MySQL and D1 create it in the second migration. Its primary key `admin_id` references `admins.id` with cascading deletion. The 32-byte `marker` is derived from the runtime password and the installation's random WebAuthn handle using three sequential PBKDF2-SHA512 passes of 100,000 iterations each. Protect it as password verification data. Login checks the runtime secret directly.
 
 When an instance initializes with a changed or removed password, it clears all sessions and pending authentication flows and replaces or deletes the marker in one transaction. A later rollback cannot revive those deleted sessions. Existing instances check their marker before granting access. Retire older deployments before switching passwords so a cold start with stale configuration cannot change the marker back. Keep the same secret on all instances sharing a database.
 
@@ -243,11 +243,36 @@ pnpm --dir packages/server exec drizzle-kit generate --config=drizzle.d1.config.
 1. Resolve the dialect and connection details from the connection string or database-prefixed environment variables.
    Fail startup when supplied values conflict or identify different engines.
    Open the selected adapter and use a pool where the runtime supports it.
-2. Run `db:migrate` over a direct database connection. A database-level lock serializes concurrent runs. Drizzle applies committed migrations in order and records completed migrations in its own ledger. Use an empty database for this admin portal release. Previous installation histories are incompatible. A database with legacy project tables is rejected and left intact.
-3. PostgreSQL applies DDL transactionally. MySQL DDL can commit implicitly. A resumed migration verifies previously created objects before continuing, and a conflicting definition stops the migration. Before serving requests, the application checks the migration ledger and the singleton settings, administrator and installation rows.
+2. Run `db:migrate` over a direct database connection. Start with an empty MySQL database or an empty PostgreSQL schema. This release supports fresh installations only. Migration rejects legacy project tables in the target and leaves them intact.
+3. Apply committed migrations in order and record each in `__drizzle_migrations`. MySQL serializes migrations with a database-level lock. MySQL DDL can commit implicitly. A resumed migration verifies previously created objects before continuing, and a conflicting definition stops the migration. Before serving requests, the application checks the migration ledger and the singleton settings, administrator and installation rows.
    [MySQL implicit commits](https://dev.mysql.com/doc/refman/8.4/en/implicit-commit.html)
 4. Run session and flow expiry cleanup independently of schema migration.
    Docker and local Node apply migrations by default. Vercel uses `DATABASE_URL` for production migrations and at runtime.
+
+### PostgreSQL installation and isolation
+
+Select one schema per installation with `PG_SCHEMA` or the `schema` query parameter in `DATABASE_URL`. Both must agree when supplied together. The default is `public`. Names must match `^[a-z_][a-z0-9_]{0,62}$`. Names starting with `pg_` and the name `information_schema` are reserved.
+
+Use one login for migrations and runtime. For an empty, pre-created schema, grant that login [schema privileges](https://www.postgresql.org/docs/current/ddl-schemas.html#DDL-SCHEMAS-PRIV) such as `GRANT ALL PRIVILEGES ON SCHEMA blogroll TO blogroll_app` (`USAGE` and `CREATE`). The login owns the objects it creates. Database-level `CREATE` is required only if the migration runner needs to [create a missing schema](https://www.postgresql.org/docs/current/sql-createschema.html).
+
+Every connection sets `search_path` to the selected schema alone. All application tables, both ends of every foreign key and the Drizzle ledger belong to that schema. A missing object in a custom schema never falls back to `public`. Changing the selection points the service at another installation and leaves the original data in place.
+
+A session advisory lock keyed by database and schema serializes migrations for that installation. Other schemas can migrate independently. Under the lock, the runner checks the selected schema and migration history, creates the ledger if needed, then applies pending SQL and ledger entries in one transaction. Failed SQL can leave an empty ledger. Correct the cause and rerun `db:migrate`.
+
+Migration requires the recorded timestamps and hashes to match a prefix of the bundled migrations. Startup checks schema access, readable tables, the required ledger timestamps and hashes, and the three singleton rows in the selected schema. Startup accepts additional later migrations so a previous release can continue serving during rollout.
+
+### Maintaining PostgreSQL migrations
+
+After running Drizzle Kit above, review each new SQL file. Remove fixed schema qualifiers, including any generated `"public".` prefix in foreign keys. For example, use `REFERENCES "admins"("id")`. Leave schema creation and `search_path` selection to the runner.
+
+For each new journal tag, add the lowercase SHA-256 digest of the final SQL file to [hashes.json](packages/server/drizzle/postgres/hashes.json) under that tag. Run these checks from the repository root, replacing the example filename with the new migration. Set `TEST_PG_URL` to include live database checks.
+
+```sh
+shasum -a 256 packages/server/drizzle/postgres/0000_baseline.sql
+node --test packages/server/test/database/postgres-{migrations,readiness}.test.js
+```
+
+Commit the SQL, journal, snapshot and hashes together. Keep released migrations and their hashes unchanged.
 
 ### Cloudflare D1
 
