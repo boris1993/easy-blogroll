@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { openDatabase } from '../../core/database/adapter.js';
 import { databaseConfig } from '../../core/database/config.js';
+import { migrate } from '../../core/database/migrate.js';
 import { startServer } from '../../index.js';
 import { freshDatabase } from '../../test-support/database.js';
 
@@ -31,3 +32,23 @@ for (const state of ['missing', 'empty']) {
     }
   });
 }
+
+test('PostgreSQL startup rejects a missing target table even when public has the same table', {
+  skip: !process.env.TEST_PG_URL && 'set TEST_PG_URL',
+}, async t => {
+  const { env } = await freshDatabase(t, process.env.TEST_PG_URL);
+  const config = { ...env, PG_SCHEMA: 'blogroll', BLOGROLL_AUTO_MIGRATE: 'false' };
+  const db = openDatabase(databaseConfig(config));
+  try {
+    await migrate(db);
+    await db.query('ALTER TABLE blogroll.webhooks SET SCHEMA public');
+    await assert.rejects(async () => {
+      const service = await startServer(config);
+      await service.close();
+    }, /Required database table webhooks is missing in PostgreSQL schema "blogroll"/);
+    assert.deepEqual(await db.query("SELECT schemaname FROM pg_tables WHERE tablename = 'webhooks'"),
+      [{ schemaname: 'public' }]);
+  } finally {
+    await db.close();
+  }
+});
