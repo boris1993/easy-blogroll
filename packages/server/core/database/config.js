@@ -58,7 +58,13 @@ export function databaseConfig(env) {
       assign(field, value);
     }
   }
-  if (schemaName !== undefined) select('postgres');
+  if (schemaName !== undefined) {
+    select('postgres');
+    if (typeof schemaName !== 'string' || !/^[a-z_][a-z0-9_]{0,62}$/.test(schemaName)
+      || schemaName.startsWith('pg_') || schemaName === 'information_schema') {
+      throw new Error('Invalid PostgreSQL schema name');
+    }
+  }
   if (!options.host || !options.database || !options.user) throw new Error('Database host, database name and user are required');
   // A cold caching_sha2_password login needs the server's RSA key without TLS.
   if (dialect === 'mysql' && env.NODE_ENV !== 'production' && !options.ssl

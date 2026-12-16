@@ -47,6 +47,25 @@ test('PostgreSQL URL schema is decoded separately from driver options and works 
   }
 });
 
+test('PG_SCHEMA and decoded URL schema enforce the same identifier and reserved name rules', () => {
+  const DATABASE_URL = 'postgres://owner@db/app';
+  for (const config of [
+    schema => ({ DATABASE_URL, PG_SCHEMA: schema }),
+    schema => ({ DATABASE_URL: DATABASE_URL + '?schema=' + encodeURIComponent(schema) }),
+  ]) {
+    for (const schema of ['_', '_links2', 'public', 'pg', 'information_schema2', 'a'.repeat(63)]) {
+      assert.equal(databaseConfig(config(schema)).schemaName, schema);
+    }
+    for (const schema of [
+      '', 'a'.repeat(64), '2links', 'Links', '友链', 'a-b', 'a.b', 'a,b', 'a b', 'a\n', '"links"',
+      'pg_', 'pg_catalog', 'pg_links', 'information_schema',
+    ]) {
+      assert.throws(() => databaseConfig(config(schema)), /Invalid PostgreSQL schema name/, JSON.stringify(schema));
+    }
+  }
+  assert.throws(() => databaseConfig({ DATABASE_URL: DATABASE_URL + '?schema=pg%5Fcatalog' }), /Invalid PostgreSQL schema name/);
+});
+
 test('URL schema rejects conflicting values and is unavailable for MySQL', () => {
   const DATABASE_URL = 'postgres://owner@db/app?schema=links';
   assert.throws(() => databaseConfig({ DATABASE_URL, PG_SCHEMA: 'other' }), /Conflicting database schema/);
