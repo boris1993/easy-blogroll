@@ -1,34 +1,17 @@
 'use strict';
 
-import React from 'react';
+import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Panel } from 'rsuite';
-import { request, session, settings } from '../../api/client.js';
-import { Feedback, Field, newPasswordRules, onForm, Submit } from '../forms.jsx';
-import { useAction } from '../../hooks/use-action.js';
-import { useSettingsRequest } from '../../hooks/use-settings-request.js';
-import { useSettingsToast } from '../../hooks/use-settings-toast.jsx';
-
-const loadSession = () => request(session);
+import { Button, Modal } from 'rsuite';
 
 export function PasswordSettings() {
   const { t } = useTranslation();
-  const { data } = useSettingsRequest(loadSession);
-  const action = useAction();
-  const showSuccess = useSettingsToast();
-  return <Panel as="section" bordered>
-    <h2>{t('changePassword')}</h2>
-    <form id="password-form" method="post" onSubmit={onForm((values, form) => action.run(async () => {
-      const { currentPassword, newPassword } = values;
-      await request(settings + '/password', 'PATCH', { currentPassword, newPassword });
-      form.reset();
-      showSuccess('passwordChanged');
-    }))}>
-      <input type="text" name="username" autoComplete="username" value={data?.username ?? ''} readOnly hidden />
-      <Field name="currentPassword" type="password" label={t('currentPassword')} autoComplete="current-password" />
-      <Field name="newPassword" type="password" label={t('newPassword')} {...newPasswordRules} hint={t('passwordHint')} title={t('passwordHint')} />
-      <Feedback message={action.message} />
-      <Submit busy={action.busy}>{t('changePassword')}</Submit>
-    </form>
-  </Panel>;
+  const [open, setOpen] = useState(false);
+  return <div className="setting-row"><div><h3>{t('password')}</h3><p>{t('passwordUse')}</p></div>
+    <Button onClick={() => setOpen(true)}>{t('changePassword')}</Button>
+    <Modal open={open} size="xs" onClose={() => setOpen(false)}>
+      <Modal.Header><Modal.Title>{t('changePassword')}</Modal.Title></Modal.Header>
+      <Modal.Body>{t('platformPassword')}</Modal.Body>
+      <Modal.Footer><Button onClick={() => setOpen(false)}>{t('close')}</Button></Modal.Footer>
+    </Modal></div>;
 }

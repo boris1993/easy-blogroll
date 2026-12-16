@@ -9,7 +9,6 @@ const fieldLabels = {
   locale: 'language',
   method: 'validationMethod',
   name: 'validationName',
-  newPassword: 'newPassword',
   page: 'validationPage',
   password: 'password',
   q: 'search',
@@ -21,8 +20,6 @@ const fieldLabels = {
   status: 'status',
   totpCode: 'totpCode',
   url: 'webhookUrl',
-  username: 'username',
-  webhooksEnabled: 'webhooksEnabled',
 };
 
 const validation = {
@@ -46,7 +43,7 @@ const messages = new Set([
   'INVALID_LINKGRID', 'INVALID_TOTP', 'NETWORK_ERROR', 'NO_WEBHOOKS', 'ORIGIN_DENIED',
   'PASSKEY_EXISTS', 'PASSKEY_UNAVAILABLE', 'RATE_LIMITED', 'SITE_DELETED', 'TIMEOUT',
   'TOTP_ALREADY_ENABLED', 'TOTP_DISABLED', 'UNAUTHENTICATED', 'UNSUPPORTED_MEDIA_TYPE',
-  'WEBHOOKS_DISABLED', 'copyManually', 'passkeyError', 'showAndCopyManually',
+  'ADMIN_PASSWORD_NOT_CONFIGURED', 'SITE_NOT_DELETED', 'copyManually', 'passkeyError', 'showAndCopyManually',
 ]);
 
 export function formatRequestError(t, error, { fallback = 'requestError', nameLabel, notFound } = {}) {

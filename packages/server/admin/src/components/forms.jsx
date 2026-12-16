@@ -21,12 +21,6 @@ export function Field({ name, id = name, label, hint, ...props }) {
   </div>;
 }
 
-export const newPasswordRules = {
-  autoComplete: 'new-password',
-  pattern: '[\\s\\S]{6,128}',
-  passwordrules: 'minlength: 6; maxlength: 128;',
-};
-
 export function TotpField(props) {
   const { t } = useTranslation();
   return <Field name="totpCode" label={t('totpCode')} hint={t('codeHint')} autoComplete="one-time-code"

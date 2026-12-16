@@ -31,7 +31,7 @@ export const session = '/api/admin/v1/session';
 export const totp = '/api/admin/v1/totp';
 export const passkeys = '/api/admin/v1/passkeys';
 export const webhooks = '/api/admin/v1/webhooks';
-export const webhookStatus = webhooks + '/status';
+
 
 async function passkeyCredential(path, prompt) {
   const { flowId, publicKey } = await request(path + '/options', 'POST', {});
@@ -43,9 +43,9 @@ async function passkeyCredential(path, prompt) {
   }
 }
 
-export async function registerPasskey(locale) {
+export async function registerPasskey(locale, name) {
   const credential = await passkeyCredential(passkeys, startRegistration);
-  return request(passkeys, 'POST', { ...credential, locale });
+  return request(passkeys, 'POST', { ...credential, locale, ...(name ? { name } : {}) });
 }
 
 export async function passkey() {
@@ -55,6 +55,7 @@ export async function passkey() {
 
 export function moderate(operation, ids, bulk) {
   const site = '/api/admin/v1/site';
+  if (operation === 'purge') return request(site + '/purge', 'POST', { ids });
   if (!bulk) {
     return operation === 'delete'
       ? request(site + '/' + ids[0], 'DELETE')

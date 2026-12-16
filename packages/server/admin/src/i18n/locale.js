@@ -1,6 +1,7 @@
 'use strict';
 
 import { createInstance } from 'i18next';
+import { siteMessages } from './site-messages.js';
 import en from './locales/en.json' with { type: 'json' };
 import zhHans from './locales/zh-hans.json' with { type: 'json' };
 import zhHant from './locales/zh-hant.json' with { type: 'json' };
@@ -10,7 +11,8 @@ export const languages = { en: 'English', 'zh-hans': '简体中文', 'zh-hant': 
 export function createAdminI18n() {
   const i18n = createInstance();
   i18n.init({
-    resources: { en: { translation: en }, 'zh-hans': { translation: zhHans }, 'zh-hant': { translation: zhHant } },
+    resources: Object.fromEntries(Object.entries({ en, 'zh-hans': zhHans, 'zh-hant': zhHant })
+      .map(([lang, catalog]) => [lang, { translation: { ...catalog, ...siteMessages[lang] } }])),
     lng: initialLanguage(),
     fallbackLng: 'en',
     supportedLngs: Object.keys(languages),

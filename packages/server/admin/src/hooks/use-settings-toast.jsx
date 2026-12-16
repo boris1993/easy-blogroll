@@ -10,7 +10,8 @@ export function useSettingsToast() {
 
   return key => {
     const container = document.getElementById('settings-toasts');
-    if (container) toaster.push(<Message type="success" role="status">{t(key)}</Message>, {
+    if (container) toaster.push(<Message closable type="success" role="status">{t(key)}</Message>, {
+      duration: 5000,
       placement: 'bottomEnd',
       container,
     });

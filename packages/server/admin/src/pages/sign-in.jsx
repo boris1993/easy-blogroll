@@ -1,63 +1,57 @@
 'use strict';
 
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button, Divider, Panel } from 'rsuite';
+import { Button, Divider } from 'rsuite';
+import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
+import { faKey } from '@fortawesome/free-solid-svg-icons';
 import { passkey, request } from '../api/client.js';
-import { Feedback, Field, newPasswordRules, onForm, Submit, TotpField } from '../components/forms.jsx';
+import { Feedback, Field, onForm, Submit } from '../components/forms.jsx';
 import { useAction } from '../hooks/use-action.js';
 
-export function SignIn({ register }) {
+export function SignIn() {
   const { t } = useTranslation();
   const action = useAction();
   const [factor, setFactor] = useState(null);
-  const title = register ? t('register') : t('login');
-
+  const password = useRef('');
+  function switchTo(next) {
+    if (!next) password.current = '';
+    action.clearMessage();
+    setFactor(next);
+  }
   async function submit(values) {
-    if (register) {
-      try {
-        await request('/api/v1/register', 'POST', values);
-      } catch (error) {
-        if (error.code !== 'NOT_FOUND') throw error;
-      }
-      window.location.replace('/admin/login');
-      return;
-    }
+    const credential = values.password ?? password.current;
     try {
-      const result = await request('/api/v1/login', 'POST', { method: 'password', ...values });
+      const result = await request('/api/v1/login', 'POST', { method: 'password', password: credential, ...values });
+      password.current = '';
       window.location.assign(result.recoveryCodeRotated ? '/admin/settings#replacement-code' : '/admin');
     } catch (error) {
       if (error.code !== 'SECOND_FACTOR_REQUIRED') throw error;
-      setFactor('totpCode');
+      password.current = credential;
+      switchTo('totpCode');
     }
   }
 
-  return <main className="auth-layout"><Panel as="section" bordered>
-    <h1>{title}</h1>
-    <p className="intro">{register ? t('registerDescription') : t('loginDescription')}</p>
-    <form id={register ? 'register-form' : 'login-form'} method="post"
-      onSubmit={onForm(values => action.run(() => submit(values)))}>
-      <Field name="username" label={t('username')} autoComplete="username" autoCapitalize="none" spellCheck={false} />
-      <Field name="password" label={t('password')} type="password" {...(register ? newPasswordRules : { autoComplete: 'current-password' })}
-        hint={register && t('passwordHint')} title={register ? t('passwordHint') : undefined} />
-      {factor && <div className="second-factor">
-        {factor === 'totpCode'
-          ? <TotpField autoFocus />
-          : <Field name="recoveryCode" label={t('recoveryCode')} autoComplete="off" spellCheck={false} autoFocus />}
-        <Button appearance="link" type="button" onClick={() => setFactor(factor === 'totpCode' ? 'recoveryCode' : 'totpCode')}>
-          {factor === 'totpCode' ? t('useRecovery') : t('useAuthenticator')}
-        </Button>
-      </div>}
+  const recovery = factor === 'recoveryCode';
+  return <main className="auth-layout"><article>
+    <h1>{t(recovery ? 'recoveryLogin' : factor ? 'twoStep' : 'login')}</h1>
+    <p>{t(recovery ? 'recoveryIntro' : factor ? 'codeHint' : 'loginDescription')}</p>
+    <form id="login-form" method="post" onSubmit={onForm(values => action.run(() => submit(values)))}>
+      {factor ? <Field key={factor} name={factor} label={t(factor)} autoFocus
+        autoComplete={recovery ? 'off' : 'one-time-code'} spellCheck={false}
+        {...(!recovery && { inputMode: 'numeric', pattern: '[0-9]{6}', maxLength: 6 })} />
+        : <Field key="password" name="password" label={t('password')} type="password" autoComplete="current-password" />}
       <Feedback message={action.message} />
-      <Submit busy={action.busy} block>{title}</Submit>
+      <Submit busy={action.busy} block>{t(factor ? 'verifyLogin' : 'passwordLogin')}</Submit>
     </form>
-    {!register && <>
-      <Divider>{t('or')}</Divider>
-      <Button id="passkey-login" block type="button" appearance="ghost" disabled={action.busy}
-        onClick={() => action.run(async () => {
-          await passkey();
-          window.location.assign('/admin');
-        })}>{t('passkeyLogin')}</Button>
-    </>}
-  </Panel></main>;
+    {factor ? <div className="factor-actions">
+      <Button appearance="link" disabled={action.busy} onClick={() => switchTo(null)}>{t('backLogin')}</Button>
+      <Button appearance="link" disabled={action.busy} onClick={() => switchTo(recovery ? 'totpCode' : 'recoveryCode')}>
+        {t(recovery ? 'useAuthenticator' : 'useRecovery')}</Button>
+    </div> : <><Divider>{t('or')}</Divider>
+      <Button id="passkey-login" block disabled={action.busy} onClick={() => action.run(async () => {
+        await passkey();
+        window.location.assign('/admin');
+      })}><FontAwesomeIcon icon={faKey} /> {t('passkeyLogin')}</Button></>}
+  </article></main>;
 }

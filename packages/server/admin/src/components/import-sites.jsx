@@ -1,6 +1,6 @@
 'use strict';
 
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, Input, Modal } from 'rsuite';
 import { request } from '../api/client.js';
@@ -8,6 +8,7 @@ import { Feedback, onForm, Submit } from './forms.jsx';
 
 export function ImportSites({ onClose, onImport }) {
   const { t } = useTranslation();
+  const sourceInput = useRef(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
 
@@ -26,16 +27,22 @@ export function ImportSites({ onClose, onImport }) {
   }
 
   return <Modal open size="sm" backdrop="static" aria-labelledby="link-import-title"
-    onClose={busy ? undefined : onClose}>
+    onEntered={() => sourceInput.current?.focus()} onClose={busy ? undefined : onClose}>
     <Modal.Header closeButton={false}><Modal.Title id="link-import-title">{t('importLinks')}</Modal.Title></Modal.Header>
     <form id="link-import-form" method="post" onSubmit={onForm(importLinks)} aria-busy={busy}>
       <Modal.Body>
-        <Input id="link-import-source" name="source" as="textarea" rows={9} aria-label={t('importSource')}
+        <p id="import-hint">{t('importHint')}</p>
+        <Input ref={sourceInput} aria-describedby="import-hint" id="link-import-source" name="source" as="textarea" rows={9} aria-label={t('importSource')}
           placeholder={'{% linkgrid %}\n...\n{% endlinkgrid %}'} spellCheck={false} disabled={busy} required />
         <Feedback message={error} />
       </Modal.Body>
       <Modal.Footer>
-        <Button disabled={busy} onClick={onClose}>{t('cancel')}</Button>
+        <Button appearance="link" disabled={busy} onClick={() => {
+          const field = sourceInput.current;
+          field.setRangeText((field.value && !field.value.endsWith('\n') ? '\n' : '') + '{% linkgrid %}\nBlog | https://example.org/\n{% endlinkgrid %}', field.value.length, field.value.length, 'end');
+          field.focus();
+        }}>{t('exampleSource')}</Button>
+        <Button id="cancel-link-import" disabled={busy} onClick={onClose}>{t('cancel')}</Button>
         <Submit busy={busy} disabled={busy}>{t('importSubmit')}</Submit>
       </Modal.Footer>
     </form>

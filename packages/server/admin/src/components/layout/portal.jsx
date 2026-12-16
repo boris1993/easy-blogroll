@@ -16,12 +16,20 @@ export function Portal() {
 function PortalContent() {
   const { t, i18n } = useTranslation();
   const language = i18n.resolvedLanguage;
-  const [theme, setTheme] = useState(() => preference('theme') === 'dark' ? 'dark' : 'light');
+  const [chosenTheme, setChosenTheme] = useState(() => preference('theme'));
+  const [systemDark, setSystemDark] = useState(() => window.matchMedia('(prefers-color-scheme: dark)').matches);
+  const theme = chosenTheme || (systemDark ? 'dark' : 'light');
   const path = window.location.pathname.replace(/\/$/, '');
-  const register = path === '/admin/register';
+  useEffect(() => {
+    if (chosenTheme) return;
+    const media = window.matchMedia('(prefers-color-scheme: dark)');
+    const update = () => setSystemDark(media.matches);
+    media.addEventListener('change', update);
+    return () => media.removeEventListener('change', update);
+  }, [chosenTheme]);
   const settingsPage = path === '/admin/settings';
-  const signedIn = !register && path !== '/admin/login';
-  const title = signedIn ? (settingsPage ? t('account') : t('sites')) : (register ? t('register') : t('login'));
+  const signedIn = path !== '/admin/login';
+  const title = signedIn ? (settingsPage ? t('account') : t('sites')) : t('login');
   const [, setNavigation] = useState(0);
   useEffect(() => {
     const update = () => setNavigation(version => version + 1);
@@ -38,14 +46,14 @@ function PortalContent() {
   const headerProps = {
     theme,
     onThemeChange(value) {
-      setTheme(value);
+      setChosenTheme(value);
       preference('theme', value);
     },
   };
   return <CustomProvider theme={theme}>
     {signedIn ? <AdminPanel settingsPage={settingsPage} headerProps={headerProps} /> : <>
       <PortalHeader {...headerProps} />
-      <SignIn register={register} />
+      <SignIn />
     </>}
   </CustomProvider>;
 }

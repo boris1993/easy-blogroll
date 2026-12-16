@@ -3,17 +3,17 @@
 import React from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faSun as regularFaSun } from '@fortawesome/free-regular-svg-icons';
-import { faCheck, faLanguage, faMoon as solidFaMoon } from '@fortawesome/free-solid-svg-icons';
-import { Dropdown, HStack, Text, Toggle, VisuallyHidden } from 'rsuite';
+import { faCheck, faLink, faLanguage, faMoon as solidFaMoon } from '@fortawesome/free-solid-svg-icons';
+import { Dropdown, HStack, Toggle, VisuallyHidden } from 'rsuite';
 import { useTranslation } from 'react-i18next';
 import { languages, preference } from '../../i18n/locale.js';
 
-export function PortalHeader({ theme, onThemeChange, children }) {
+export function PortalHeader({ theme, onThemeChange, navigation, children }) {
   const { t, i18n } = useTranslation();
   const language = i18n.resolvedLanguage;
   return <header className="topbar"><HStack className="bar-inner" wrap>
-      <HStack><Text as="span" size="lg" weight="semibold">Blogroll</Text>
-        <Text as="span" className="brand-caption" size="sm" muted>{t('admin')}</Text></HStack>
+      <strong className="brand"><FontAwesomeIcon icon={faLink} />Blogroll</strong>
+      {navigation}
       <HStack className="preferences">
         <Dropdown id="language" appearance="subtle" aria-label={t('language')} title={<FontAwesomeIcon icon={faLanguage} aria-hidden="true" />}
           noCaret placement="bottomEnd" activeKey={language} onSelect={value => {

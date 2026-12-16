@@ -25,14 +25,12 @@ const session = '/api/admin/v1/session';
 const totp = '/api/admin/v1/totp';
 const passkeys = '/api/admin/v1/passkeys';
 const webhooks = '/api/admin/v1/webhooks';
-const webhookStatus = webhooks + '/status';
 const siteImport = '/api/admin/v1/sites/import';
 const settingsResponses = {
-  [session]: [200, { username: 'owner' }],
+  [session]: [204],
   [totp]: [200, { totpEnabled: false }],
   [passkeys]: [200, []],
   [webhooks]: [200, []],
-  [webhookStatus]: [200, { webhooksEnabled: false }],
 };
 let createRoot;
 let Portal;
@@ -207,42 +205,26 @@ test('translations format moderation counts and insert user-provided names liter
   }
 });
 
-test('registration uses localized native fields and preserves preferences on login and link management', async t => {
-  Object.defineProperty(navigator, 'languages', { configurable: true, value: ['fr', 'zh-TW'] });
-  mockApi(t, path => path.startsWith('/api/admin/v1/sites?')
-    ? [200, { items: [], total: 0 }]
-    : [201, { username: 'Owner' }]);
-  await open('/admin/register');
-  assert.equal(select('#logout'), null);
+test('sign-in follows the system appearance until the owner selects a theme', async t => {
+  const media = Object.assign(new window.EventTarget(), { matches: true });
+  t.mock.method(window, 'matchMedia', () => media);
+  await open('/admin/login');
+  assert.equal(select('html').dataset.theme, 'dark');
+  media.matches = false;
+  await act(() => media.dispatchEvent(new window.Event('change')));
   assert.equal(select('html').dataset.theme, 'light');
-  await assertPreferences('zh-hant', false);
-  assert.equal(select('h1').textContent, '建立管理員帳號');
-  assert.equal(select('#register-form').method, 'post');
-  assert.equal(select('#password').autocomplete, 'new-password');
   await click(themeSwitch);
-  await chooseLanguage('zh-hans');
-  await submit('#register-form', { username: 'Owner', password: '  password with spaces  ' });
-  assert.deepEqual(calls.at(-1).body, { username: 'Owner', password: '  password with spaces  ' });
-  assert.equal(navigated, '/admin/login');
-  for (const [path, heading] of [['/admin/login', '登录'], ['/admin', '友情链接管理']]) {
-    await act(() => root.unmount());
-    root = createRoot(select('#test'));
-    await open(path);
-    assert.equal(Boolean(select('.topbar #logout')), path === '/admin');
-    assert.equal(select('html').dataset.theme, 'dark');
-    await assertPreferences('zh-hans', true);
-    assert.equal(select('h1').textContent, heading);
-  }
-  await click(themeSwitch);
-  assert.equal(select('html').dataset.theme, 'light');
-  await assertPreferences('zh-hans', false);
+  await act(() => media.dispatchEvent(new window.Event('change')));
+  assert.equal(select('html').dataset.theme, 'dark');
+  await chooseLanguage('zh-hant');
+  await assertPreferences('zh-hant', true);
 });
 
 test('navigation, headings and browser titles match in all three languages', async t => {
   mockDeployment(t);
   await open('/admin');
   for (const [language, sites, settingsTitle] of [
-    ['en', 'Manage links', 'Settings'], ['zh-hans', '友情链接管理', '设置'], ['zh-hant', '友情連結管理', '設定'],
+    ['en', 'Manage links', 'Settings'], ['zh-hans', '友链管理', '设置'], ['zh-hant', '友情連結管理', '設定'],
   ]) {
     await chooseLanguage(language);
     for (const [href, expected] of [['/admin/settings', settingsTitle], ['/admin', sites]]) {
@@ -259,34 +241,18 @@ test('navigation, headings and browser titles match in all three languages', asy
       assert.equal(select('main #logout'), null);
       await assertPreferences(language, false);
       assert.equal(select('h1').textContent, expected);
-      assert.ok(select('h1').classList.contains('rs-visually-hidden'));
       assert.equal(document.title, expected + ' · Blogroll');
     }
   }
 });
 
-test('registration and password changes validate Unicode code points and preserve autofilled spaces', async t => {
-  t.mock.timers.enable({ apis: ['setTimeout'] });
-  mockApi(t, (path, method) => {
-    if (method === 'GET') return settingsResponses[path];
-    return [204];
-  });
-  for (const [route, form, name] of [
-    ['/admin/register', '#register-form', 'password'], ['/admin/settings', '#password-form', 'newPassword'],
-  ]) {
-    await open(route);
-    const field = select('#' + name);
-    assert.equal(field.autocomplete, 'new-password');
-    for (const [password, valid] of [
-      ['🌵'.repeat(5), false], ['🌵'.repeat(6), true], ['🌵'.repeat(128), true], ['🌵'.repeat(129), false],
-    ]) {
-      field.value = password;
-      assert.equal(field.checkValidity(), valid);
-    }
-    const extra = name === 'password' ? { username: 'owner' } : { currentPassword: 'old password' };
-    await submit(form, { ...extra, [name]: ' 🌵🌵🌵🌵 ' });
-    assert.equal(calls.at(-1).body[name], ' 🌵🌵🌵🌵 ');
-  }
+test('settings explain how to change the platform password', async t => {
+  mockDeployment(t);
+  await open('/admin/settings');
+  const change = [...document.querySelectorAll('main button')].find(button => button.textContent === messages('en').changePassword);
+  await act(() => change.click());
+  assert.match(select('[role=dialog]').textContent, /BLOGROLL_ADMIN_PASSWORD/);
+  assert.ok(calls.every(call => call.method === 'GET'));
 });
 
 test('settings reveal, copy, hide and reset the build secret only on request', async t => {
@@ -316,8 +282,7 @@ test('settings reveal, copy, hide and reset the build secret only on request', a
   assert.equal(field.value, '');
   assert.equal(field.placeholder, '••••••••');
   assert.equal(field.readOnly, true);
-  assert.deepEqual([...field.parentElement.children].map(child => child.id),
-    ['build-secret', 'copy-secret', 'show-secret', 'reset-secret']);
+  assert.equal(field.nextElementSibling.id, 'show-secret');
   assert.ok(!calls.some(call => call.path === path));
   assert.equal(select('#copy-secret').disabled, false);
   await click('#copy-secret');
@@ -352,6 +317,9 @@ test('settings reveal, copy, hide and reset the build secret only on request', a
   assert.equal(select('#confirm-reset').disabled, false);
   await click('#confirm-reset');
   assert.equal(select('[role=alertdialog]'), null);
+  assert.equal(field.type, 'password');
+  assert.equal(field.value, '');
+  await click('#show-secret');
   assert.equal(field.type, 'text');
   assert.equal(field.value, 'replacement-secret');
   assert.equal(select('#build-secret-settings [role=status]'), null);
@@ -416,14 +384,15 @@ test('login resubmits the autofilled password with exactly one factor and opens 
     return reject(body.totpCode ? 'INVALID_CREDENTIALS' : 'SECOND_FACTOR_REQUIRED');
   });
   await open('/admin/login');
-  assert.equal(select('#username').autocomplete, 'username');
+  assert.equal(select('#username'), null);
   assert.equal(select('#password').autocomplete, 'current-password');
-  assert.equal(select('#username').labels[0].htmlFor, 'username');
-  const credentials = { username: 'owner', password: ' password with spaces ' };
+  const credentials = { password: ' password with spaces ' };
   await submit('#login-form', credentials);
   await submit('#login-form', { totpCode: '012345' });
   assert.equal(select('[role=alert]').textContent, messages('en').INVALID_CREDENTIALS);
-  await click('.second-factor button');
+  await click('.factor-actions button:last-child');
+  assert.equal(select('[role=alert]'), null);
+  assert.equal(document.activeElement.id, 'recoveryCode');
   await submit('#login-form', { recoveryCode: 'Backup' });
   assert.deepEqual(calls.at(-1).body, { ...credentials, method: 'password', recoveryCode: 'Backup' });
   assert.equal(navigated, '/admin/settings#replacement-code');
@@ -432,14 +401,11 @@ test('login resubmits the autofilled password with exactly one factor and opens 
 for (const first of ['authenticator', 'passkeys']) {
   test('settings render ' + first + ' while the other request is still loading', async t => {
     t.mock.timers.enable({ apis: ['setTimeout'] });
-    const identity = Promise.withResolvers();
     const status = Promise.withResolvers();
     const keys = Promise.withResolvers();
     mockApi(t, (path, method) => {
-      if (path === session) return identity.promise;
       if (path === totp) return status.promise;
       if (path === passkeys) return keys.promise;
-      if (path === settings + '/password' && method === 'PATCH') return [204];
       return settingsResponses[path];
     });
     const finishStatus = () => status.resolve([200, { totpEnabled: false }]);
@@ -449,31 +415,12 @@ for (const first of ['authenticator', 'passkeys']) {
     assert.equal(placeholders().length, 2);
     assert.ok([...placeholders()].every(placeholder => placeholder.parentElement.textContent === messages('en').loading));
     assert.ok(select('#show-secret'));
-    assert.ok(select('#webhook-form'));
-    assert.equal(select('#webhooks-enabled').checked, false);
-    const passwordForm = select('#password-form');
-    const addPasskey = select('#add-passkey');
-    assert.equal(passwordForm.querySelector('button[type=submit]').disabled, false);
-    assert.equal(passwordForm.closest('section').querySelector('.rs-placeholder-paragraph'), null);
-    assert.ok(addPasskey.disabled);
-    const passwords = { currentPassword: 'old password value', newPassword: 'new password value' };
-    await submit('#password-form', passwords);
-    assert.deepEqual(calls.at(-1), { path: settings + '/password', method: 'PATCH', body: passwords });
-    passwordForm.elements.currentPassword.value = 'password draft';
-
+    assert.equal(select('#add-webhook').disabled, false);
     await act(first === 'authenticator' ? finishStatus : finishPasskeys);
     assert.equal(placeholders().length, 1);
-    assert.equal(passwordForm.querySelector('button[type=submit]').disabled, false);
-    assert.equal(addPasskey.disabled, first !== 'passkeys');
-
+    assert.equal(select('#add-passkey').disabled, first !== 'passkeys');
     await act(first === 'authenticator' ? finishPasskeys : finishStatus);
     assert.equal(placeholders().length, 0);
-    assert.notEqual(passwordForm.elements.username.value, 'owner');
-    await act(() => identity.resolve([200, { username: 'owner' }]));
-    assert.equal(select('#password-form'), passwordForm);
-    assert.equal(select('#add-passkey'), addPasskey);
-    assert.equal(passwordForm.elements.currentPassword.value, 'password draft');
-    assert.equal(passwordForm.elements.username.value, 'owner');
     assert.ok(select('#setup-totp'));
     assert.match(select('.passkeys').textContent, /Laptop/);
     assert.ok(calls.every(call => call.path !== settings));
@@ -519,9 +466,8 @@ test('authenticator status and the replacement recovery code can be retried inde
   await open('/admin/settings#replacement-code');
   assert.equal(select('#authenticator [role=alert]').textContent, messages('en').requestError);
   assert.equal(recoveryAttempts, 0);
-  assert.equal(select('#password-form [name=username]').value, 'owner');
   assert.equal(select('#add-passkey').disabled, false);
-  assert.equal(select('#webhook-form [type=submit]').disabled, false);
+  assert.equal(select('#add-webhook').disabled, false);
 
   await click('#authenticator button');
   assert.deepEqual(calls.slice(-2).map(call => call.path), [totp, recoveryPath]);
@@ -535,7 +481,7 @@ test('authenticator status and the replacement recovery code can be retried inde
   await act(() => replacement.reject(new Error('offline')));
   assert.equal(select('#replacement-code [role=alert]').textContent, messages('en').requestError);
   assert.equal(toggle.dataset.loading, 'false');
-  await click('#replacement-code button:not(#toggle-recovery-code)');
+  await click('#replacement-code [role=alert] + button, #replacement-code .rs-message + button');
   assert.deepEqual(calls.at(-1), { path: recoveryPath, method: 'GET', body: undefined });
   assert.equal(statusAttempts, 2);
   assert.equal(select('#recovery-code'), field);
@@ -544,7 +490,7 @@ test('authenticator status and the replacement recovery code can be retried inde
   assert.equal(select('#recovery-rotated').textContent, messages('en').rotated);
 });
 
-test('settings update the password, enroll an authenticator, replace the code and require a fresh code for removal', async t => {
+test('settings enroll an authenticator and require the current password for replacement and removal', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const rejectedCode = Promise.withResolvers();
   const enrollment = [
@@ -552,31 +498,15 @@ test('settings update the password, enroll an authenticator, replace the code an
     'otpauth://totp/Blogroll:Owner?secret=GEZDGNBVGY3TQOJQ&issuer=Blogroll',
   ];
   let setup = 0;
-  let passwordAttempts = 0;
   mockApi(t, (path, method, body) => {
     if (method === 'GET') return settingsResponses[path];
     if (path === totp + '/setup' && method === 'POST') return [200, { flowId: 'flow-' + setup, otpauthUri: enrollment[setup++] }];
     if (path === totp + '/confirm' && method === 'POST') return [200, { recoveryCode: 'first' }];
     if (path === totp + '/recovery-code' && method === 'POST') return [200, { recoveryCode: 'second' }];
-    if (path === totp + '/disable' && method === 'POST') return body.totpCode === '000000' ? rejectedCode.promise : [204];
-    if (path === settings + '/password' && method === 'PATCH') {
-      return passwordAttempts++ ? [204] : [400, { error: {
-        code: 'TOO_SHORT', field: 'newPassword', params: { min: 6 }, message: 'raw password error',
-      } }];
-    }
+    if (path === totp + '/disable' && method === 'POST') return body.currentPassword === 'wrong' ? rejectedCode.promise : [204];
     assert.fail('Unexpected request ' + method + ' ' + path);
   });
   await open('/admin/settings');
-  const passwords = { currentPassword: 'old password value', newPassword: 'new password value' };
-  await submit('#password-form', passwords);
-  assert.equal(select('#password-form [role=alert]').textContent, 'New password. Use at least 6 characters.');
-  assert.equal(select('#newPassword').value, passwords.newPassword);
-  await click('#password-form [type=submit]');
-  assert.deepEqual(calls.at(-1), { path: settings + '/password', method: 'PATCH', body: passwords });
-  assert.equal(select('#newPassword').value, '');
-  assert.equal(select('#password-form [role=status]'), null);
-  assert.equal(select('#settings-toasts .rs-toast-container-bottom-end .rs-message[role=status]').textContent,
-    messages('en').passwordChanged);
   await click('#setup-totp');
   const qrCode = '#confirm-totp svg[role=img]';
   const codePath = () => select(qrCode + ' path[fill="#000000"]').getAttribute('d');
@@ -594,27 +524,23 @@ test('settings update the password, enroll an authenticator, replace the code an
   assert.equal(select(qrCode), null);
   assert.equal(select('#authenticator .rs-tag').dataset.color, 'green');
   assert.equal(select('#recovery-code').value, 'first');
-  assert.equal(select('#recovery-code').type, 'password');
-  for (const selector of ['#begin-disable-totp', '#replace-recovery-code']) {
-    assert.equal(select(selector).dataset.color, 'red');
-    assert.equal(select(selector).dataset.appearance, 'ghost');
-  }
   await click('#replace-recovery-code');
-  assert.deepEqual(calls.at(-1), { path: totp + '/recovery-code', method: 'POST', body: {} });
-  assert.equal(select('#recovery-code').value, 'second');
+  await submit('#disable-totp', { currentPassword: 'current' });
+  assert.deepEqual(calls.at(-1), { path: totp + '/recovery-code', method: 'POST', body: { currentPassword: 'current' } });
   assert.equal(select('#recovery-code').type, 'password');
+  assert.equal(select('#recovery-code').value, 'second');
   await click('#begin-disable-totp');
   const dialog = select('[role=dialog]');
   assert.equal(dialog.querySelector('form').id, 'disable-totp');
   assert.equal(document.getElementById(dialog.getAttribute('aria-labelledby')).textContent, messages('en').disable);
   assert.equal(select('#disable-totp').checkValidity(), false);
-  await submit('#disable-totp', { totpCode: '000000' });
+  await submit('#disable-totp', { currentPassword: 'wrong' });
   assert.equal(dialog.querySelector('[type=submit]').dataset.loading, 'true');
   assert.equal(dialog.querySelector('[type=button]').disabled, true);
-  await act(async () => { rejectedCode.resolve(reject('INVALID_TOTP')); });
+  await act(async () => { rejectedCode.resolve(reject('INVALID_CREDENTIALS')); });
   assert.equal(select('#recovery-code').value, 'second');
-  assert.equal(dialog.querySelector('[role=alert]').textContent, messages('en').INVALID_TOTP);
-  await submit('#disable-totp', { totpCode: '012345' });
+  assert.equal(dialog.querySelector('[role=alert]').textContent, messages('en').INVALID_CREDENTIALS);
+  await submit('#disable-totp', { currentPassword: 'current' });
   assert.equal(select('[role=dialog]'), null);
   assert.equal(select('#recovery-code'), null);
   assert.equal(select('#recovery-hint'), null);
@@ -634,12 +560,12 @@ test('Passkey creation sends the selected language and the serialized credential
     create: async options => { assert.equal(options.publicKey.user.id.byteLength, 1); return credential; },
     get: async options => { assert.equal(options.publicKey.challenge.byteLength, 1); return credential; },
   } });
-  mockApi(t, (path, method) => {
+  mockApi(t, (path, method, body) => {
     if (method === 'GET') return settingsResponses[path];
     if (path === passkeys + '/options' || path === '/api/v1/login/passkey/options') {
       return [200, { flowId: 'key-flow', publicKey: { challenge: 'AQ', user: { id: 'AQ' } } }];
     }
-    if (path === passkeys && method === 'POST') return [201, { id: 1, name: 'Safari 通行密鑰' }];
+    if (path === passkeys && method === 'POST') return [201, { id: 1, name: body.name || 'Safari 通行密鑰', registeredAt: '2026-01-10T22:32:00Z' }];
     if (path.endsWith('/login')) return [200, { username: 'owner' }];
     return [204];
   });
@@ -647,13 +573,25 @@ test('Passkey creation sends the selected language and the serialized credential
   await chooseLanguage('zh-hant');
   assert.equal(select('#add-passkey').parentElement.querySelector('input'), null);
   await click('#add-passkey');
+  await submit('#add-passkey-form', { name: '' });
   const { credential: registered, ...registration } = calls.at(-1).body;
   assert.equal(registered.response.attestationObject, 'AQ');
   assert.deepEqual(registration, { locale: 'zh-hant', flowId: 'key-flow' });
   assert.equal(select('.passkeys .settings-item-name').textContent, 'Safari 通行密鑰');
   await click('[aria-label="移除 Safari 通行密鑰"]');
+  assert.ok(!calls.some(call => call.method === 'DELETE'));
+  await click('#confirm-remove-passkey');
   assert.deepEqual(calls.at(-1), { path: passkeys + '/1', method: 'DELETE', body: undefined });
-  assert.equal(select('.passkeys'), null);
+  assert.equal(select('.passkeys .device'), null);
+  await click('#add-passkey');
+  await submit('#add-passkey-form', { name: ' Laptop ' });
+  assert.equal(calls.at(-1).body.name, 'Laptop');
+  assert.equal(select('.device time').dateTime, '2026-01-10T22:32:00Z');
+  assert.match(select('.device time').textContent, /2026/);
+  await click('[aria-label="移除 Laptop"]');
+  const deletes = calls.filter(call => call.method === 'DELETE').length;
+  await click('[role=alertdialog] .rs-modal-footer button:first-child');
+  assert.equal(calls.filter(call => call.method === 'DELETE').length, deletes);
   await click('#logout');
   assert.deepEqual(calls.at(-1), { path: '/api/v1/logout', method: 'POST', body: undefined });
   assert.equal(navigated, '/admin/login');
@@ -677,9 +615,7 @@ test('Passkey rename validates the name, keeps failed changes editable, and upda
   const rename = '[aria-label="Rename Laptop"]';
   const remove = '[aria-label="Remove Laptop"]';
   assert.equal(select(rename).nextElementSibling, select(remove));
-  assert.equal(select(rename).dataset.appearance, 'ghost');
   assert.equal(select(rename).dataset.color, undefined);
-  assert.equal(select(remove).dataset.appearance, 'ghost');
   assert.equal(select(remove).dataset.color, 'red');
 
   const form = '#rename-passkey-form';
@@ -736,7 +672,6 @@ test('existing TOTP enrollment reveals its recovery code only when requested', a
     return settingsResponses[path];
   });
   await open('/admin/settings');
-  assert.equal(select('#authenticator h3'), null);
   assert.equal(select('#recovery-hint').textContent, messages('en').recoveryHint);
   assert.equal(select('#recovery-code').type, 'password');
   assert.equal(select('#recovery-code').value, '');
@@ -757,13 +692,13 @@ test('existing TOTP enrollment reveals its recovery code only when requested', a
   assert.equal(toggle.dataset.loading, 'false');
   assert.equal(select('#recovery-code').value, 'current-code');
   assert.equal(select('#recovery-code').type, 'text');
-  assert.equal(select('#toggle-recovery-code').textContent, messages('en').hideCode);
+  assert.equal(select('#toggle-recovery-code').getAttribute('aria-label'), messages('en').hideCode);
   assert.equal(document.activeElement.id, 'toggle-recovery-code');
   const requests = calls.length;
   await click('#toggle-recovery-code');
   assert.equal(select('#recovery-code').type, 'password');
   assert.equal(select('#recovery-hint').textContent, messages('en').recoveryHint);
-  assert.equal(select('#toggle-recovery-code').textContent, messages('en').viewCode);
+  assert.equal(select('#toggle-recovery-code').getAttribute('aria-label'), messages('en').viewCode);
   await click('#toggle-recovery-code');
   assert.equal(select('#recovery-code').type, 'text');
   assert.equal(calls.length, requests);
@@ -792,6 +727,12 @@ const sampleSites = [3, 2, 1].map(id => ({
   status: id === 2 ? 'approved' : 'pending', deletedAt: null,
 }));
 
+function pagedSites() {
+  return [sampleSites[0], ...Array.from({ length: 19 }, (_, index) => ({
+    ...sampleSites[0], id: index + 4, siteName: 'Extra ' + index,
+  })), sampleSites[1]];
+}
+
 async function search(value) {
   const input = select('#site-query');
   Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(input, value);
@@ -804,7 +745,7 @@ const tick = (t, ms) => act(async () => { t.mock.timers.tick(ms); });
 function assertListLoading(language = 'en') {
   assert.ok(select('.rs-placeholder-grid'));
   assert.equal(select('.moderation [role=status]').textContent, messages(language).loading);
-  assert.equal(select('.moderation table'), null);
+  assert.equal(select('.moderation tbody .site-row'), null);
   assert.equal(select('#sites-empty'), null);
   assert.equal(select('#sites-error'), null);
 }
@@ -863,7 +804,7 @@ test('the import dialog preserves the source and localizes field, line and colum
     assert.equal(dialog.querySelector('[role=alert]').textContent, translation.requestError);
     assert.equal(form.elements.source.value, source);
     assert.equal(form.querySelector('[type=submit]').disabled, false);
-    await click('#link-import-form button:not([type=submit])');
+    await click('#cancel-link-import');
     assert.equal(select('[role=dialog]'), null);
   }
   assert.equal(siteRequests().length, 1);
@@ -880,13 +821,12 @@ test('importing refreshes the first approved page and offers deployment after su
       assert.deepEqual(body, { source });
       return pending.promise;
     }
-    if (path === webhookStatus) return [200, { webhooksEnabled: true }];
     if (path === webhooks) return [200, [{ id: 1, name: 'Blog', hostname: 'blog.example' }]];
     const params = new URL(path, 'https://owner.test').searchParams;
     return list(params.get('status') === 'approved' ? [sampleSites[1]] : [], params);
   });
   await open('/admin');
-  await change('site-status', 'deleted');
+  await click('#status-deleted');
   await click('#open-link-import');
   await submit('#link-import-form', { source });
 
@@ -901,7 +841,7 @@ test('importing refreshes the first approved page and offers deployment after su
   assert.equal(select('#moderation-result').textContent, en.importResult_one);
   assert.equal(siteRequests().at(-1).path, '/api/admin/v1/sites?status=approved&page=1&limit=10');
   assert.match(select('.moderation table').textContent, /Site 2/);
-  assert.match(select('#deployment-toast').textContent, /Published links have changed/);
+  assert.ok(select('#deployment-toast').textContent.includes(en.confirmDeploy));
   assert.equal(calls.some(({ path }) => path === webhooks + '/deploy'), false);
 
   await click('#open-link-import');
@@ -921,13 +861,12 @@ test('skipped imports show a localized two-column result and only mixed imports 
       assert.deepEqual(body, { source });
       return [changedCount ? 201 : 200, { changedCount, approvedListChanged: changedCount > 0, skipped }];
     }
-    if (path === webhookStatus) return [200, { webhooksEnabled: true }];
     if (path === webhooks) return [200, [{ id: 1, name: 'Blog', hostname: 'blog.example' }]];
     const params = new URL(path, 'https://owner.test').searchParams;
     return list(params.get('status') === 'approved' ? [sampleSites[1]] : [], params);
   });
   await open('/admin');
-  await change('site-status', 'deleted');
+  await click('#status-deleted');
   const requestsBeforeImport = calls.length;
   await click('#open-link-import');
   await submit('#link-import-form', { source });
@@ -978,13 +917,13 @@ test('moderation selection follows the visible page and clears on pagination, fi
   mockModeration(t, path => {
     const params = new URL(path, 'https://owner.test').searchParams;
     const status = params.get('status');
-    const sites = sampleSites.filter(site => status === 'all' || site.status === status);
+    const sites = pagedSites().filter(site => status === 'all' || site.status === status);
     return list(params.has('q') ? [] : sites, params);
   });
   await open('/admin');
-  await click('#select-site-2');
+  await click('#select-site-3');
   assert.equal(select('#select-page').indeterminate, true);
-  await change('site-limit', '1');
+  await change('site-limit', '20');
   assert.equal(select('#bulk-delete').disabled, true);
   await click('#select-page');
   assert.equal(select('#select-site-3').checked, true);
@@ -995,7 +934,7 @@ test('moderation selection follows the visible page and clears on pagination, fi
   await click('#previous-page');
   assert.equal(select('#select-page').checked, false);
   await click('#select-page');
-  await change('site-status', 'approved');
+  await click('#status-approved');
   assert.equal(select('#select-page').checked, false);
   await click('#select-page');
   await search('  %_  ');
@@ -1011,27 +950,27 @@ test('moderation selection follows the visible page and clears on pagination, fi
 
 test('search waits for the last edit and uses the latest status and first page', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
-  mockModeration(t, path => list(sampleSites, new URL(path, 'https://owner.test').searchParams));
+  mockModeration(t, path => list(pagedSites(), new URL(path, 'https://owner.test').searchParams));
   await open('/admin');
-  await change('site-limit', '1');
+  await change('site-limit', '20');
   await click('#next-page');
   await click('#select-page');
   const before = siteRequests().length;
   await search(' S');
   assertListLoading();
   assert.equal(select('#site-query').disabled, false);
-  assert.equal(select('#site-status').getAttribute('aria-disabled'), 'false');
+  assert.equal(select('#status-pending').disabled, false);
   await tick(t, 400);
   await search(' Site ');
   await tick(t, 400);
-  await change('site-status', 'approved');
+  await click('#status-approved');
   await tick(t, 99);
   assertListLoading();
   assert.equal(siteRequests().length, before);
   await tick(t, 1);
   assert.equal(siteRequests().length, before + 1);
   assert.deepEqual(Object.fromEntries(new URL(siteRequests().at(-1).path, 'https://owner.test').searchParams), {
-    status: 'approved', q: 'Site', page: '1', limit: '1',
+    status: 'approved', q: 'Site', page: '1', limit: '20',
   });
   assert.equal(select('#select-page').checked, false);
   assert.equal(select('.rs-placeholder-grid'), null);
@@ -1046,7 +985,7 @@ test('search waits for the last edit and uses the latest status and first page',
 
 test('search waits for input method confirmation and cancels its timer on navigation', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
-  mockModeration(t, path => list(sampleSites, new URL(path, 'https://owner.test').searchParams));
+  mockModeration(t, path => list(pagedSites(), new URL(path, 'https://owner.test').searchParams));
   await open('/admin');
   await search('w');
   await tick(t, 400);
@@ -1089,7 +1028,7 @@ test('single and bulk moderation use the documented payloads, preserve failed se
       : [200, { changedCount: path.includes('?ids=') ? 2 : 0, approvedListChanged: false }];
   });
   await open('/admin');
-  assert.equal(select('#approve-site-2').disabled, true);
+  assert.equal(select('#approve-site-2'), null);
   await click('#select-site-2');
   assert.equal(select('#bulk-approve').disabled, true);
   assert.equal(select('#bulk-delete').disabled, false);
@@ -1099,12 +1038,17 @@ test('single and bulk moderation use the documented payloads, preserve failed se
   await click('#bulk-approve');
   assert.equal(select('#select-page').checked, false);
   await click('#delete-site-1');
+  await click('#cancel-site-action');
+  assert.equal(mutations.length, 2);
+  await click('#delete-site-1');
+  await click('#confirm-site-action');
   assert.equal(select('#moderation-result').textContent, en.deleteResult_zero);
   await click('#select-site-1');
   await click('#select-site-3');
   await click('#bulk-delete');
+  await click('#confirm-site-action');
   assert.equal(select('#moderation-result').textContent, 'Deleted 2 links.');
-  await change('site-status', 'deleted');
+  await click('#status-deleted');
   assert.match(select('#site-2').textContent, /Approved/);
   assert.match(select('#site-1').textContent, /Pending review/);
   assert.equal(select('#site-2 time').dateTime, '2026-01-01T01:00:00Z');
@@ -1116,7 +1060,7 @@ test('single and bulk moderation use the documented payloads, preserve failed se
   await click('#bulk-restore');
   assert.equal(select('#select-page').checked, true);
   assert.ok(select('#moderation-result').textContent.includes(messages('en').siteNotFound));
-  await click('#moderation-result button');
+  await click('#refresh-sites');
   assert.equal(select('#select-page').checked, false);
   assert.deepEqual(mutations, [
     { path: '/api/admin/v1/site/approve/1', method: 'PATCH', body: undefined },
@@ -1129,14 +1073,14 @@ test('single and bulk moderation use the documented payloads, preserve failed se
 });
 
 test('failed lists offer a localized retry and removing the last row on a page returns to the last available page', async t => {
-  let sites = [...sampleSites.slice(0, 2)];
+  let sites = pagedSites();
   let failed = true;
   mockModeration(t, (path, method) => {
     if (failed) {
       failed = false;
       return [500, { error: { code: 'INTERNAL_ERROR' } }];
     }
-    if (method === 'DELETE') { sites = sites.slice(0, 1); return [200, { changedCount: 1, approvedListChanged: true }]; }
+    if (method === 'DELETE') { sites = sites.slice(0, 20); return [200, { changedCount: 1, approvedListChanged: true }]; }
     return list(sites, new URL(path, 'https://owner.test').searchParams);
   });
   await open('/admin');
@@ -1144,9 +1088,10 @@ test('failed lists offer a localized retry and removing the last row on a page r
   assert.equal(select('#sites-error p').textContent, messages('zh-hant').listFailed);
   assert.equal(select('#sites-empty'), null);
   await click('#sites-error button');
-  await change('site-limit', '1');
+  await change('site-limit', '20');
   await click('#next-page');
   await click('#delete-site-2');
+  await click('#confirm-site-action');
   assert.ok(select('#select-site-3'));
   assert.equal(select('#previous-page').disabled, true);
   assert.match(select('#moderation-result').textContent, /1/);
@@ -1169,7 +1114,7 @@ test('slow search results cannot replace newer matches or their selection', asyn
   assertListLoading();
   await tick(t, 500);
   await click('#select-page');
-  await act(async () => slow.resolve([200, { items: sampleSites, total: 3 }]));
+  await act(async () => slow.resolve([200, { items: sampleSites, total: 21 }]));
   assert.equal(select('#select-site-3').checked, true);
   assert.equal(select('#select-site-1'), null);
   await search('Site 1');
@@ -1188,7 +1133,7 @@ test('list uses the same placeholder for initial load, retry and pagination', as
   mockModeration(t, path => {
     const params = new URL(path, 'https://owner.test').searchParams;
     if (params.get('page') === '2') return nextPage.promise;
-    if (params.get('limit') === '1') return list(sampleSites, params);
+    if (params.get('limit') === '20') return list(pagedSites(), params);
     return siteRequests().length === 1 ? initial.promise : retry.promise;
   });
   await open('/admin');
@@ -1200,33 +1145,58 @@ test('list uses the same placeholder for initial load, retry and pagination', as
     ['en', 'All', 'Deleted'], ['zh-hans', '全部', '已删除'], ['zh-hant', '全部', '已刪除'],
   ]) {
     await chooseLanguage(language);
-    await click('#site-status');
-    assert.equal(select('#site-status-opt-all').textContent, all);
-    assert.equal(select('#site-status-opt-deleted').textContent, deleted);
-    await keydown(select('#site-status'), 'Escape');
+    assert.equal(select('#status-all').textContent, all);
+    assert.equal(select('#status-deleted').textContent, deleted);
   }
   await click('#sites-error button');
   assertListLoading('zh-hant');
   await act(async () => retry.resolve([200, { items: [], total: 0 }]));
   assert.ok(select('#sites-empty'));
   assert.equal(select('.rs-placeholder-grid'), null);
-  await change('site-limit', '1');
+  await change('site-limit', '20');
   await click('#next-page');
   assertListLoading('zh-hant');
-  await act(async () => nextPage.resolve([200, { items: [sampleSites[1]], total: 3 }]));
+  await act(async () => nextPage.resolve([200, { items: [sampleSites[1]], total: 21 }]));
   assert.ok(select('#site-2'));
   assert.equal(select('.rs-placeholder-grid'), null);
 });
 
+
+test('details respect approval, filtered counts and permanent deletion require explicit confirmation', async t => {
+  const mutations = [];
+  mockModeration(t, (path, method, body) => {
+    if (method === 'POST') {
+      mutations.push({ path, body });
+      return [200, { changedCount: body.ids.length, approvedListChanged: false }];
+    }
+    const deleted = path.includes('status=deleted');
+    const items = sampleSites.map(site => ({ ...site, createdAt: '2026-12-15T11:00:00Z',
+      deletedAt: deleted ? '2026-12-16T11:00:00Z' : null }));
+    return [200, { items, total: 3, counts: { all: 3, approved: 1, pending: 2, deleted: 3 } }];
+  });
+  await open('/admin');
+  assert.equal(select('#status-approved small').textContent, '1');
+  assert.equal(select('#site-1 time').dateTime, '2026-12-15T11:00:00Z');
+  await click('#site-2 .site-summary');
+  assert.match(select('[role=dialog]').textContent, /Notes/);
+  assert.equal(select('[role=dialog] .rs-modal-footer'), null);
+  await click('[role=dialog] .rs-btn-close');
+  await click('#status-deleted');
+  await click('#purge-site-1');
+  await click('#cancel-site-action');
+  assert.equal(mutations.length, 0);
+  await click('#select-page');
+  await click('#bulk-purge');
+  await click('#confirm-site-action');
+  assert.deepEqual(mutations, [{ path: '/api/admin/v1/site/purge', body: { ids: [3, 2, 1] } }]);
+  assert.match(select('#moderation-result').textContent, /Permanently deleted 3 links/);
+  assert.equal(select('#deployment-toast'), null);
+});
+
 function mockDeployment(t, options = {}) {
   let nextId = 3;
-  const state = { enabled: false, targets: [], dispatches: [], changed: true, ...options };
+  const state = { targets: [], dispatches: [], changed: true, ...options };
   mockApi(t, async (path, method, body) => {
-    if (path === webhookStatus) {
-      if (method === 'PATCH') state.enabled = body.webhooksEnabled;
-      if (method === 'GET' && state.readStatus) return state.readStatus();
-      return [200, { webhooksEnabled: state.enabled }];
-    }
     if (path === webhooks + '/deploy') {
       assert.equal(method, 'POST');
       assert.deepEqual(body, {});
@@ -1254,83 +1224,30 @@ function mockDeployment(t, options = {}) {
   return state;
 }
 
-test('a slow or failed Webhook list loads and retries independently of its switch and the other settings', async t => {
-  const first = Promise.withResolvers();
-  const retry = Promise.withResolvers();
-  const state = mockDeployment(t, { enabled: true, readTargets: () => first.promise });
+test('failed target loading can be retried independently of the other settings', async t => {
+  const state = mockDeployment(t, { readTargets: () => { throw new Error('offline'); } });
   await open('/admin/settings');
-  const placeholder = '#webhook-settings .rs-placeholder-paragraph';
-  assert.ok(select(placeholder));
-  assert.ok(select('#webhooks-enabled').checked);
-  assert.ok(select('#password-form'));
-  assert.ok(select('#add-passkey'));
-  const form = select('#webhook-form');
-  assert.ok(form.querySelector('button[type=submit]').disabled);
-  form.elements.name.value = 'Webhook draft';
-  assert.equal(select('#deploy-now').disabled, true);
-
-  await act(() => first.reject(new Error('offline')));
-  assert.equal(select('#webhook-settings [role=alert]').textContent, messages('en').webhookLoadFailed);
-  state.readTargets = () => retry.promise;
-  await click('#webhook-settings button');
-  assert.ok(select(placeholder));
-  assert.ok(select('#webhooks-enabled').checked);
-  assert.deepEqual(calls.at(-1), { path: webhooks, method: 'GET', body: undefined });
-  assert.equal(calls.filter(call => call.path === webhookStatus).length, 1);
-  await act(() => retry.resolve([200, [{ id: 1, name: 'Pages', hostname: 'example.test' }]]));
-  assert.equal(select(placeholder), null);
-  assert.match(select('.webhook-list').textContent, /Pages/);
-  assert.equal(select('#webhook-form'), form);
-  assert.equal(form.elements.name.value, 'Webhook draft');
-  assert.equal(form.querySelector('button[type=submit]').disabled, false);
-  assert.equal(select('#deploy-now').disabled, false);
-});
-
-test('a failed Webhook switch retries independently and can be changed while a target write is in progress', async t => {
-  t.mock.timers.enable({ apis: ['setTimeout'] });
-  const write = Promise.withResolvers();
-  const state = mockDeployment(t, {
-    enabled: true,
-    readStatus: () => { throw new Error('offline'); },
-    writeTarget: () => write.promise,
-  });
-  await open('/admin/settings');
-  assert.equal(select('#webhook-settings [role=alert]').textContent, messages('en').webhookLoadFailed);
-  assert.equal(select('#webhooks-enabled'), null);
-  assert.equal(select('#webhook-form [type=submit]').disabled, false);
-  await submit('#webhook-form', { name: 'Pages', url: 'https://example.test/hook' });
-  assert.equal(select('#webhook-form [type=submit]').getAttribute('data-loading'), 'true');
-
-  state.readStatus = null;
-  const listRequests = calls.filter(({ path, method }) => path === webhooks && method === 'GET').length;
-  await click('#webhook-settings button');
-  assert.deepEqual(calls.at(-1), { path: webhookStatus, method: 'GET', body: undefined });
-  assert.equal(calls.filter(({ path, method }) => path === webhooks && method === 'GET').length, listRequests);
-  assert.equal(select('#webhooks-enabled').checked, true);
-  assert.equal(select('#webhooks-enabled').disabled, false);
-  await click('#webhooks-enabled');
-  assert.deepEqual(calls.at(-2), { path: webhookStatus, method: 'PATCH', body: { webhooksEnabled: false } });
-  assert.equal(select('#webhooks-enabled').checked, false);
-  await act(() => write.resolve([201, state.targets[0]]));
-  assert.match(select('.webhook-list').textContent, /Pages/);
+  assert.equal(select('#add-webhook').disabled, true);
+  assert.ok(select('#webhook-settings [role=alert]'));
+  assert.equal(select('#add-passkey').disabled, false);
+  state.readTargets = null;
+  await click('#webhook-settings button:not(#add-webhook)');
+  assert.equal(select('#add-webhook').disabled, false);
+  assert.equal(select('#webhook-settings [role=alert]'), null);
 });
 
 test('webhook settings preserve URL secrets on rename and disable deployment when the last target is removed', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const state = mockDeployment(t);
   await open('/admin/settings');
-  assert.equal(select('#deploy-now').disabled, true);
-  select('#webhook-name').value = 'Pages';
-  await click('#webhooks-enabled');
-  assert.equal(select('#webhook-warning').textContent, messages('en').noTargets);
-  assert.equal(select('#webhook-name').value, 'Pages');
-  await submit('#webhook-form', { url: 'https://example.test/path?token=private' });
+  assert.ok(select('#webhook-warning'));
+  await click('#add-webhook');
+  await submit('#webhook-form', { name: 'Pages', url: 'https://example.test/path?token=private' });
   const savedToasts = '#settings-toasts .rs-toast-container-bottom-end .rs-message[role=status]';
   const savedMessage = messages('en').webhookSaved;
   assert.equal(select(savedToasts).textContent, savedMessage);
   assert.equal(select('#webhook-settings [role=status]'), null);
-  assert.equal(select('#webhook-url').value, '');
-  assert.equal(select('#deploy-now').disabled, false);
+  assert.equal(select('#webhook-form'), null);
   assert.equal(select('#webhook-warning'), null);
   assert.match(select('.webhook-list').textContent, /example.test/);
   assert.doesNotMatch(select('.webhook-list').textContent, /private/);
@@ -1347,10 +1264,6 @@ test('webhook settings preserve URL secrets on rename and disable deployment whe
   await click('#edit-webhook-3');
   await submit('#webhook-form', { name: 'Mirror', url: 'https://mirror.test/secret' });
   assert.match(select('.webhook-list').textContent, /mirror.test/);
-  await click('#webhooks-enabled');
-  assert.equal(select('#deploy-now').disabled, true);
-  assert.equal(state.targets.length, 1);
-  await click('#webhooks-enabled');
   const pendingRemove = Promise.withResolvers();
   state.removeTarget = () => pendingRemove.promise;
   await click('#remove-webhook-3');
@@ -1375,7 +1288,6 @@ test('webhook settings preserve URL secrets on rename and disable deployment whe
   assert.equal(select('[role=alertdialog]'), null);
   assert.equal([...document.querySelectorAll(savedToasts)].at(-1).textContent, messages('en').webhookRemoved);
   assert.deepEqual([...document.querySelectorAll('#webhook-settings [role=status]')].map(message => message.id), ['webhook-warning']);
-  assert.equal(select('#deploy-now').disabled, true);
   assert.ok(select('#webhook-warning'));
   assert.deepEqual(state.dispatches, []);
 });
@@ -1387,13 +1299,14 @@ const deployTargets = [
 
 test('deployment toast uses localized results and keeps the details needed to retry', async t => {
   const targets = [...deployTargets, { id: 3, name: 'Backup', hostname: 'backup.test' }];
-  const state = mockDeployment(t, { enabled: true, targets, deliver: () => [200, { results: [
+  const state = mockDeployment(t, { targets, deliver: () => [200, { results: [
     { id: 1, name: 'Pages', ok: false, httpStatus: 502, code: 'HTTP_ERROR' },
     { id: 2, name: 'Mirror', ok: false, httpStatus: null, code: 'TIMEOUT' },
     { id: 3, name: 'Backup', ok: false, httpStatus: null, code: 'NETWORK_ERROR' },
   ] }] });
   await open('/admin');
   await click('#deploy-now');
+  await click('#confirm-manual-deploy');
   for (const [language, http, timeout, connection] of [
     ['en', 'The service did not accept the trigger (502).', /Timed out.*could not confirm/, /Connection failed/],
     ['zh-hans', '对方服务未接受这次触发（502）。', /超时.*无法确认/, /连接失败/],
@@ -1408,24 +1321,17 @@ test('deployment toast uses localized results and keeps the details needed to re
   }
   state.deliver = null;
   await click('#retry-deploy');
-  for (const [language, title] of [
-    ['en', 'All webhooks triggered successfully.'],
-    ['zh-hans', 'Webhook 全部触发成功'],
-    ['zh-hant', 'Webhook 全部觸發成功'],
-  ]) {
-    await chooseLanguage(language);
-    assert.equal(select('#deployment-toast h2').textContent, title);
-  }
+  assert.equal(select('#deployment-toast h2').textContent, messages('zh-hant').deliveryCount.replace('{{sent}}', '3').replace('{{failed}}', '0'));
   assert.deepEqual(state.dispatches, [[1, 2, 3], [1, 2, 3]]);
 });
 
 test('committed publication changes offer deployment, dismissal sends nothing, and retry survives editing targets', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
-  const state = mockDeployment(t, { enabled: false, targets: deployTargets });
+  const state = mockDeployment(t, { targets: [] });
   await open('/admin');
   await click('#approve-site-1');
   assert.equal(select('#deployment-toast'), null);
-  state.enabled = true;
+  state.targets = deployTargets;
   state.changed = false;
   await click('#approve-site-1');
   assert.equal(select('#deployment-toast'), null);
@@ -1444,6 +1350,7 @@ test('committed publication changes offer deployment, dismissal sends nothing, a
   assert.ok(select('#retry-deploy'));
   await click('#remove-webhook-2');
   await click('#confirm-remove-webhook');
+  await click('#add-webhook');
   await submit('#webhook-form', { name: 'New destination', url: 'https://publish.test/' });
   assert.deepEqual([...document.querySelectorAll('#settings-toasts .rs-toast-container-bottom-end .rs-message[role=status]')]
     .map(toast => toast.textContent), [messages('en').webhookRemoved, messages('en').webhookSaved]);
@@ -1451,13 +1358,13 @@ test('committed publication changes offer deployment, dismissal sends nothing, a
   state.deliver = null;
   await click('#retry-deploy');
   assert.deepEqual(state.dispatches, [[1, 2], [1, 3]]);
-  assert.equal(select('#deployment-toast h2').textContent, messages('en').deploySuccess);
+  assert.equal(select('#deployment-toast h2').textContent, 'Requests sent successfully: 2. Failed: 0.');
   await click('#logout');
   assert.equal(select('#deployment-toast'), null);
 });
 
 test('the result toast expires independently of the deployment confirmation', async t => {
-  mockDeployment(t, { enabled: true, targets: [{ id: 1, name: 'Build' }] });
+  mockDeployment(t, { targets: [{ id: 1, name: 'Build' }] });
   await open('/admin');
   let expire;
   const original = window.setTimeout.bind(window);
@@ -1476,9 +1383,10 @@ test('the result toast expires independently of the deployment confirmation', as
 
 test('a moderation change during an older delivery preserves its confirmation and the earlier outcome', async t => {
   const delivery = Promise.withResolvers();
-  const state = mockDeployment(t, { enabled: true, targets: deployTargets, deliver: () => delivery.promise });
+  const state = mockDeployment(t, { targets: deployTargets, deliver: () => delivery.promise });
   await open('/admin');
   await click('#deploy-now');
+  await click('#confirm-manual-deploy');
   await click('#approve-site-1');
   await act(async () => delivery.resolve([200, { results: [{ id: 1, name: 'Pages', ok: false, code: 'TIMEOUT', httpStatus: null }] }]));
   assert.ok(select('#retry-deploy'));
@@ -1486,32 +1394,39 @@ test('a moderation change during an older delivery preserves its confirmation an
   state.deliver = null;
   await click('#retry-deploy');
   assert.ok(select('#confirm-deploy'));
-  assert.equal(select('#deployment-toast [role=status]').textContent, messages('en').deploySuccess);
+  assert.equal(select('#deployment-toast [role=status]').textContent, 'Requests sent successfully: 2. Failed: 0.');
   await click('#confirm-deploy');
   assert.equal(state.dispatches.length, 3);
   assert.equal(select('#confirm-deploy'), null);
 });
 
-test('webhook writes recover after an overlapping configuration failure and failed delivery can be dismissed while refresh is pending', async t => {
-  t.mock.timers.enable({ apis: ['setTimeout'] });
-  const write = Promise.withResolvers();
-  const state = mockDeployment(t, { enabled: true, targets: deployTargets, writeTarget: () => write.promise });
-  await open('/admin/settings');
-  await click('#edit-webhook-1');
-  await submit('#webhook-form', { name: 'Renamed' });
-  state.readTargets = () => { throw new Error('offline'); };
-  state.deliver = () => { throw new Error('lost response'); };
+test('manual deployment guides owners to Settings when no targets exist', async t => {
+  const state = mockDeployment(t);
+  await open('/admin');
   await click('#deploy-now');
-  assert.equal(select('#deploy-now').disabled, true);
-  assert.ok(select('#webhook-settings [role=alert]'));
+  assert.deepEqual(state.dispatches, []);
+  assert.match(select('[role=dialog]').textContent, /Webhook/i);
+  await click('[role=dialog] a[href="/admin/settings"]');
+  assert.ok(select('#add-webhook'));
+});
+
+test('returning to a cached settings page rechecks the session', async t => {
+  mockApi(t, path => path === session ? [401, { error: { code: 'UNAUTHENTICATED' } }] : settingsResponses[path]);
+  await open('/admin/settings');
+  assert.equal(navigated, null);
+  await act(async () => window.dispatchEvent(new window.PageTransitionEvent('pageshow', { persisted: true })));
+  assert.equal(navigated, '/admin/login');
+});
+
+test('manual deployment recovers from a target read failure and waits for confirmation', async t => {
+  const state = mockDeployment(t, { targets: deployTargets, readTargets: () => { throw new Error('offline'); } });
+  await open('/admin');
+  await click('#deploy-now');
+  assert.equal(select('[role=dialog] .rs-modal-body').textContent, messages('en').webhookLoadFailed);
   state.readTargets = null;
-  await act(async () => write.resolve([200, state.targets[0]]));
-  assert.match(select('.webhook-list').textContent, /Renamed/);
-  const delayed = Promise.withResolvers();
-  state.readTargets = () => delayed.promise;
-  await click('#retry-deploy');
-  assert.equal(select('#dismiss-deploy').disabled, false);
-  await click('#dismiss-deploy');
-  assert.equal(select('#deployment-toast'), null);
-  await act(async () => delayed.resolve([200, state.targets]));
+  await click('[role=dialog] .rs-modal-footer button:last-child');
+  assert.ok(select('#confirm-manual-deploy'));
+  assert.deepEqual(state.dispatches, []);
+  await click('#confirm-manual-deploy');
+  assert.deepEqual(state.dispatches, [[1, 2]]);
 });

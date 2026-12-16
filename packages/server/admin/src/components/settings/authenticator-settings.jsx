@@ -3,9 +3,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import { useTranslation } from 'react-i18next';
-import { Button, HStack, Input, InputGroup, Modal, Panel, Tag, VStack } from 'rsuite';
+import { Button, HStack, Input, Modal, Tag } from 'rsuite';
+import { CopyKey, RevealKey } from './key-controls.jsx';
 import { request, totp } from '../../api/client.js';
-import { Feedback, onForm, Submit, TotpField } from '../forms.jsx';
+import { Feedback, Field, onForm, Submit, TotpField } from '../forms.jsx';
 import { useAction } from '../../hooks/use-action.js';
 import { useSettingsRequest } from '../../hooks/use-settings-request.js';
 import { SettingsLoadError, SettingsPlaceholder } from './settings-placeholder.jsx';
@@ -58,10 +59,16 @@ export function AuthenticatorSettings() {
     setDisabling(false);
   }
 
-  function disableAuthenticator({ totpCode }) {
+  function authorizeChange({ currentPassword }) {
     if (action.busy) return;
     return action.run(async () => {
-      await request(totp + '/disable', 'POST', { totpCode });
+      if (disabling === 'replace') {
+        setCode((await request(recoveryPath, 'POST', { currentPassword })).recoveryCode);
+        setDisabling(false);
+        setCodeVisible(false);
+        return;
+      }
+      await request(totp + '/disable', 'POST', { currentPassword });
       setEnabled(false);
       setDisabling(false);
       setCode(null);
@@ -69,21 +76,26 @@ export function AuthenticatorSettings() {
     });
   }
 
-  return <Panel as="section" bordered id="authenticator">
-    <HStack justify="space-between" wrap mb="0.75rem">
-      <h2>{t('authenticator')}</h2>
-      {status.data && <Tag color={enabled ? 'green' : undefined}>{enabled ? t('enabled') : t('disabled')}</Tag>}
-    </HStack>
+  const caption = t(disabling === 'replace' ? 'replaceCode' : 'disable');
+  return <section id="authenticator">
+    <div className="setting-row"><div><h3>{t('twoStep')} {status.data && <Tag color={enabled ? 'green' : undefined}>{t(enabled ? 'enabled' : 'disabled')}</Tag>}</h3>
+      <p>{t('factorHint')}</p></div>
+      {status.data && <Button id={enabled ? 'begin-disable-totp' : 'setup-totp'} disabled={action.busy} onClick={() => {
+        action.clearMessage();
+        if (enabled) setDisabling('disable');
+        else action.run(async () => setFlow(await request(totp + '/setup', 'POST', {})));
+      }}>{t(enabled ? 'disableShort' : 'enableShort')}</Button>}
+    </div>
     {status.error ? <SettingsLoadError {...status} /> : !status.data && <SettingsPlaceholder />}
-    {status.data && !enabled && !flow && <Button id="setup-totp" disabled={action.busy} onClick={() => action.run(async () => {
-      setFlow(await request(totp + '/setup', 'POST', {}));
-    })}>{t('setup')}</Button>}
-    {flow && <form id="confirm-totp" method="post" onSubmit={onForm(({ totpCode }) => action.run(async () => {
-      const { recoveryCode } = await request(totp + '/confirm', 'POST', { flowId: flow.flowId, totpCode });
-      setEnabled(true);
-      setCode(recoveryCode);
-      setFlow(null);
-    }))}>
+    {flow && <Modal open size="xs" onClose={action.busy ? undefined : () => setFlow(null)}>
+      <Modal.Header><Modal.Title>{t('setup')}</Modal.Title></Modal.Header>
+      <Modal.Body><form id="confirm-totp" method="post" onSubmit={onForm(({ totpCode }) => action.run(async () => {
+        const { recoveryCode } = await request(totp + '/confirm', 'POST', { flowId: flow.flowId, totpCode });
+        setEnabled(true);
+        setCode(recoveryCode);
+        setCodeVisible(false);
+        setFlow(null);
+      }))}>
       <p>{t('setupHint')}</p>
       <div className="field">
         <QRCodeSVG value={flow.otpauthUri} size={192} level="M" marginSize={4} title={t('setupQrCode')}
@@ -91,50 +103,45 @@ export function AuthenticatorSettings() {
         <label htmlFor="totp-secret">{t('secret')}</label>
         <output id="totp-secret" className="secret">{new URL(flow.otpauthUri).searchParams.get('secret')}</output>
       </div>
-      <TotpField />
+      <TotpField autoFocus />
       <HStack wrap><Submit busy={action.busy}>{t('confirm')}</Submit>
         <Button appearance="subtle" disabled={action.busy} onClick={() => setFlow(null)}>{t('cancel')}</Button></HStack>
-    </form>}
+      <Feedback message={action.message} /></form></Modal.Body></Modal>}
     {enabled && <>
-      <VStack id="replacement-code" className="recovery" mb="1rem">
-        <p id="recovery-hint">{t('recoveryHint')}</p>
+      <div id="replacement-code" className="recovery">
+        <h3>{t('recoveryCode')}</h3><p id="recovery-hint">{t('recoveryHint')}</p>
         <>{replacement && updatedCode === undefined && <p id="recovery-rotated">{t('rotated')}</p>}</>
-        <InputGroup>
+        <HStack className="key-actions" spacing="0.625rem"><div className="key-field">
           <Input id="recovery-code" type={codeVisible ? 'text' : 'password'} value={code || ''}
             placeholder={code ? undefined : '••••••••'} aria-label={t('recoveryCode')}
             aria-describedby="recovery-hint" autoComplete="off" readOnly />
-          <InputGroup.Button id="toggle-recovery-code" type="button" disabled={action.busy || needsReplacement}
-            loading={codeLoading} aria-busy={codeLoading} aria-controls="recovery-code" onClick={toggleCode}>
-            {t(codeVisible ? 'hideCode' : 'viewCode')}
-          </InputGroup.Button>
-        </InputGroup>
-        {needsReplacement && recovery.error && <SettingsLoadError {...recovery} />}
-      </VStack>
-      <HStack wrap>
-        <Button id="begin-disable-totp" color="red" appearance="ghost" disabled={action.busy} onClick={() => {
+          <RevealKey visible={codeVisible} label={t(codeVisible ? 'hideCode' : 'viewCode')} id="toggle-recovery-code" type="button" disabled={action.busy || needsReplacement}
+            loading={codeLoading} aria-busy={codeLoading} aria-controls="recovery-code" onClick={toggleCode} />
+          </div>
+          <CopyKey id="copy-recovery-code" value={code} load={async () => (await request(recoveryPath)).recoveryCode}
+            action={action} disabled={action.busy || needsReplacement} />
+        <Button id="replace-recovery-code" disabled={action.busy || needsReplacement} onClick={() => {
           action.clearMessage();
-          setDisabling(true);
-        }}>{t('disable')}</Button>
-        <Button id="replace-recovery-code" color="red" appearance="ghost"
-          disabled={action.busy || disabling || needsReplacement} onClick={() => action.run(async () => {
-            setCode((await request(recoveryPath, 'POST', {})).recoveryCode);
-          })}>{t('replaceCode')}</Button>
-      </HStack>
+          setDisabling('replace');
+        }}>{t('replaceCode')}</Button>
+        </HStack>
+        {needsReplacement && recovery.error && <SettingsLoadError {...recovery} />}
+      </div>
     </>}
-    {disabling && <Modal open size="xs" backdrop="static" aria-describedby="totpCode-hint"
+    {disabling && <Modal open size="xs" backdrop="static"
       onClose={action.busy ? undefined : cancelDisable} onEntered={() => disableCodeInput.current?.focus()}>
-      <Modal.Header closeButton={false}><Modal.Title>{t('disable')}</Modal.Title></Modal.Header>
-      <form id="disable-totp" method="post" onSubmit={onForm(disableAuthenticator)}>
+      <Modal.Header closeButton={false}><Modal.Title>{caption}</Modal.Title></Modal.Header>
+      <form id="disable-totp" method="post" onSubmit={onForm(authorizeChange)}>
         <Modal.Body>
-          <TotpField ref={disableCodeInput} readOnly={action.busy} />
+          <Field name="currentPassword" label={t('currentPassword')} type="password" autoComplete="current-password" ref={disableCodeInput} readOnly={action.busy} />
           <Feedback message={action.message} />
         </Modal.Body>
         <Modal.Footer>
           <Button type="button" disabled={action.busy} onClick={cancelDisable}>{t('cancel')}</Button>
-          <Button type="submit" appearance="primary" color="red" disabled={action.busy} loading={action.busy}>{t('disable')}</Button>
+          <Button type="submit" appearance="primary" color="red" disabled={action.busy} loading={action.busy}>{caption}</Button>
         </Modal.Footer>
       </form>
     </Modal>}
-    {!disabling && <Feedback message={action.message} />}
-  </Panel>;
+    {!flow && !disabling && <Feedback message={action.message} />}
+  </section>;
 }

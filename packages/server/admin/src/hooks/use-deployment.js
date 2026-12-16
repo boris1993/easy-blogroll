@@ -1,49 +1,45 @@
 'use strict';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { request, webhooks, webhookStatus } from '../api/client.js';
-
-const loadConfig = {
-  enabled: async () => (await request(webhookStatus)).webhooksEnabled,
-  targets: () => request(webhooks),
-};
+import { request, webhooks } from '../api/client.js';
 
 export function useDeployment() {
-  const [config, setConfig] = useState({});
+  const [targets, setTargets] = useState({});
   const [outcome, setOutcome] = useState(null);
   const [pending, setPending] = useState(false);
   const needsOffer = useRef(false);
   const [busy, setBusy] = useState(false);
-  const revision = useRef({ enabled: 0, targets: 0 });
+  const revision = useRef(0);
 
-  const refresh = useCallback(async (sections = Object.keys(loadConfig)) => {
-    await Promise.all(sections.map(async section => {
-      const version = ++revision.current[section];
-      setConfig(current => ({ ...current, [section]: { data: current[section]?.data, loading: true } }));
-      let result;
-      try {
-        result = { data: await loadConfig[section]() };
-      } catch (error) {
-        result = { error };
-      }
-      if (revision.current[section] === version) {
-        setConfig(current => ({ ...current, [section]: result }));
-      }
-    }));
+  const refresh = useCallback(async () => {
+    const version = ++revision.current;
+    setTargets(current => ({ data: current.data, loading: true }));
+    let result;
+    try {
+      result = { data: await request(webhooks) };
+    } catch (error) {
+      result = { error };
+    }
+    if (version === revision.current) setTargets(result);
   }, []);
 
   useEffect(() => {
     refresh();
-    return () => { revision.current.enabled++; revision.current.targets++; };
+    return () => { revision.current++; };
   }, [refresh]);
 
-  const { enabled = {}, targets = {} } = config;
-  const available = !enabled.loading && !targets.loading && Boolean(enabled.data && targets.data?.length);
+  const available = !targets.loading && Boolean(targets.data?.length);
   useEffect(() => {
-    if (!needsOffer.current || enabled.loading || targets.loading || enabled.data === undefined || !targets.data) return;
+    if (!needsOffer.current || targets.loading || !targets.data) return;
     needsOffer.current = false;
     if (available) setPending(true);
-  }, [enabled, targets, available]);
+  }, [targets, available]);
+
+  useEffect(() => {
+    if (outcome?.kind !== 'success') return;
+    const timer = setTimeout(() => setOutcome(null), 5000);
+    return () => clearTimeout(timer);
+  }, [outcome]);
 
   function offer() {
     needsOffer.current = true;
@@ -57,24 +53,27 @@ export function useDeployment() {
     try {
       const { results } = await request(webhooks + '/deploy', 'POST', {});
       const failures = results.filter(target => !target.ok);
-      setOutcome(failures.length ? { kind: 'retry', failures } : { kind: 'success' });
+      setOutcome(failures.length ? { kind: 'retry', failures, sent: results.length - failures.length } : { kind: 'success', sent: results.length });
     } catch (error) {
       setOutcome({ kind: 'retry', error });
-      if (error.code === 'WEBHOOKS_DISABLED' || error.code === 'NO_WEBHOOKS') setConfig({});
       refresh();
     } finally {
       setBusy(false);
     }
   }
 
-  const toast = pending && outcome?.kind !== 'retry'
-    ? { kind: 'confirm', previousSuccess: outcome?.kind === 'success' }
-    : outcome;
+  const toast = pending && available && outcome?.kind !== 'retry'
+    ? { kind: 'confirm', previousSuccess: outcome?.kind === 'success' ? outcome : null }
+    : targets.error && needsOffer.current && !outcome ? { kind: 'loadError' } : outcome;
   function dismiss() {
     if (toast?.kind === 'confirm') setPending(false);
+    if (toast?.kind === 'loadError') {
+      needsOffer.current = false;
+      setTargets(current => ({ ...current }));
+    }
     setOutcome(null);
   }
   return {
-    enabled, targets, refresh, offer, deploy, busy, toast, dismiss, available,
+    targets, refresh, offer, deploy, busy, toast, dismiss, available,
   };
 }

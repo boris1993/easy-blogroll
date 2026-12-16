@@ -1,48 +1,101 @@
 'use strict';
 
-import React from 'react';
+import React, { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button, Checkbox, HStack, Tag, VisuallyHidden } from 'rsuite';
+import { Button, Checkbox, Modal, VisuallyHidden } from 'rsuite';
+import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
+import { faTrashCan } from '@fortawesome/free-regular-svg-icons';
 
 export function eligible(site, operation) {
-  if (site.deletedAt) return operation === 'restore';
+  if (site.deletedAt) return operation === 'restore' || operation === 'purge';
   return operation === 'delete' || (operation === 'approve' && !site.isApproved);
 }
 
-function webUrl(value) {
-  if (!/^https?:\/\//i.test(value)) return false;
+function Address({ value }) {
   const url = URL.parse(value);
-  return !!url?.hostname && !url.username && !url.password;
+  return /^https?:\/\//i.test(value) && url?.hostname && !url.username && !url.password
+    ? <a href={value} target="_blank" rel="noreferrer">{value}</a> : value;
 }
 
-export function SiteTable({ items, trashed, operations, busy, selected, setSelected, onAction }) {
-  const { t, i18n } = useTranslation();
-  const language = i18n.resolvedLanguage;
+export function SiteDialog({ dialog, onClose, onAction, onConfirm }) {
+  const { t } = useTranslation();
+  const cancel = useRef(null);
+  const { site, operation, ids } = dialog;
+  const title = operation
+    ? t(operation + (ids.length === 1 ? 'One' : 'Many'), { name: site?.siteName, count: ids.length })
+    : site.siteName;
+  const actions = site?.deletedAt ? ['restore', 'purge'] : site?.isApproved ? [] : ['approve', 'delete'];
+  return <Modal open size="xs" className="site-dialog" backdrop="static" aria-labelledby="site-dialog-title"
+    role={operation ? 'alertdialog' : 'dialog'} onClose={onClose} onEntered={() => cancel.current?.focus()}>
+    <Modal.Header closeButton={!operation}><Modal.Title id="site-dialog-title">{title}</Modal.Title></Modal.Header>
+    {operation ? <>
+      <Modal.Body>{t(operation + 'Hint')}</Modal.Body>
+      <Modal.Footer>
+        <Button id="cancel-site-action" autoFocus ref={cancel} onClick={onClose}>{t('cancel')}</Button>
+        <Button id="confirm-site-action" appearance="primary" color="red" onClick={onConfirm}>{t(operation)}</Button>
+      </Modal.Footer>
+    </> : <>
+      <Modal.Body>
+        <Address value={site.siteUrl} />
+        <p>{site.siteDescription || t('noDescription')}</p>
+        {site.faviconUrl && <p>{t('favicon')} · <Address value={site.faviconUrl} /></p>}
+      </Modal.Body>
+      {!!actions.length && <Modal.Footer>{actions.map(op =>
+        <Button key={op} appearance="primary" color={['purge', 'delete'].includes(op) ? 'red' : 'blue'}
+          onClick={() => onAction(op, site)}>{t(op)}</Button>)}</Modal.Footer>}
+    </>}
+  </Modal>;
+}
+
+function SiteTime({ value, label }) {
+  if (!value) return <td />;
+  const date = new Date(value);
+  const pad = number => String(number).padStart(2, '0');
+  return <td className="site-time"><time dateTime={value} data-label={label}>
+    {date.getFullYear()}-{pad(date.getMonth() + 1)}-{pad(date.getDate())} {pad(date.getHours())}:{pad(date.getMinutes())}
+  </time></td>;
+}
+
+export function SiteTable({ items, trashed, operations, busy, selected, setSelected, onAction, onDetail, children, fallback }) {
+  const { t } = useTranslation();
   const allSelected = selected.length > 0 && selected.length === items.length;
-  return items.length ? <div className="table-scroll">
-    <table aria-label={t('sites')}><thead><tr>
-      <th><Checkbox inputProps={{ id: 'select-page' }} checked={allSelected} disabled={busy}
-        indeterminate={!!selected.length && !allSelected}
-        onChange={() => setSelected(allSelected ? [] : items.map(site => site.id))}>
-        <VisuallyHidden>{t('selectPage')}</VisuallyHidden>
-      </Checkbox></th>
-      <th scope="col">{t('site')}</th><th scope="col">{t('approval')}</th>
-      {trashed && <th scope="col">{t('deletedAt')}</th>}<th scope="col">{t('actions')}</th>
-    </tr></thead><tbody>{items.map(site => <tr key={site.id} id={'site-' + site.id}>
-      <td><Checkbox inputProps={{ id: 'select-site-' + site.id }} checked={selected.includes(site.id)} disabled={busy}
-        onChange={(_, checked) => setSelected(current => checked ? [...current, site.id] : current.filter(id => id !== site.id))}>
-        <VisuallyHidden>{t('selectSite', { name: site.siteName })}</VisuallyHidden>
-      </Checkbox></td>
-      <td><strong>{site.siteName}</strong><div>{site.siteDescription}</div>
-        <HStack wrap>
-          {webUrl(site.siteUrl) ? <a href={site.siteUrl} target="_blank" rel="noreferrer">{site.siteUrl}</a> : <span>{site.siteUrl}</span>}
-          {webUrl(site.faviconUrl) ? <a href={site.faviconUrl} target="_blank" rel="noreferrer">{t('favicon')}</a>
-            : site.faviconUrl && <span>{site.faviconUrl}</span>}
-        </HStack></td>
-      <td><Tag>{site.isApproved ? t('approved') : t('pending')}</Tag></td>
-      {trashed && <td><time dateTime={site.deletedAt}>{new Date(site.deletedAt).toLocaleString(language)}</time></td>}
-      <td><HStack wrap>{operations.map(op => <Button key={op} id={op + '-site-' + site.id}
-        disabled={busy || !eligible(site, op)} onClick={() => onAction(op, site.id)} appearance="subtle">{t(op)}</Button>)}</HStack></td>
-    </tr>)}</tbody></table>
-  </div> : <p id="sites-empty" role="status">{t('noSites')}</p>;
+  return <table className={trashed ? 'recycle' : ''} aria-label={t('sites')}>
+    <thead>
+      <tr><td colSpan={trashed ? 6 : 5}>{children}</td></tr>
+      <tr className="site-row">
+        <th scope="col"><Checkbox inputProps={{ id: 'select-page' }} checked={allSelected} disabled={busy || !items.length}
+          indeterminate={!!selected.length && !allSelected}
+          onChange={() => setSelected(allSelected ? [] : items.map(site => site.id))}>
+          <span className="select-page-label">{t('selectPage')}</span>
+        </Checkbox></th>
+        <th scope="col">{t('site')}</th><th scope="col">{t(trashed ? 'priorStatus' : 'status')}</th>
+        <th scope="col">{t('createdAt')}</th>
+        {trashed && <th scope="col">{t('deletedAt')}</th>}<th scope="col">{t('actions')}</th>
+      </tr>
+    </thead>
+    <tbody>{items.length ? items.map(site => {
+      const checked = selected.includes(site.id);
+      return <tr key={site.id} id={'site-' + site.id} className={'site-row' + (checked ? ' is-selected' : '')}>
+        <td><Checkbox inputProps={{ id: 'select-site-' + site.id }} checked={checked} disabled={busy}
+          onChange={(_, next) => setSelected(next ? [...selected, site.id] : selected.filter(id => id !== site.id))}>
+          <VisuallyHidden>{t('selectSite', { name: site.siteName })}</VisuallyHidden>
+        </Checkbox></td>
+        <td><Button className="site-summary" disabled={busy} appearance="subtle" onClick={() => onDetail(site)}>
+          <span aria-hidden="true" className={'site-mark mark-' + (site.id - 1) % 6}>{Array.from(site.siteName)[0]}</span>
+          <span>{site.siteName}<small>{site.siteUrl.replace(/^https?:\/\//i, '')}</small></span>
+        </Button></td>
+        <td><span className={'site-badge ' + (site.isApproved ? 'approved' : 'pending')}>
+          {t(site.isApproved ? 'approved' : 'pending')}
+        </span></td>
+        <SiteTime value={site.createdAt} label={t('createdAt')} />
+        {trashed && <SiteTime value={site.deletedAt} label={t('deletedAt')} />}
+        <td className="site-actions">{operations.filter(op => eligible(site, op)).map(op =>
+          <Button key={op} id={op + '-site-' + site.id} disabled={busy}
+            className={'site-' + op} appearance="subtle" onClick={() => onAction(op, site)}
+            aria-label={t(op) + ' ' + site.siteName}>
+            {op === 'delete' ? <FontAwesomeIcon icon={faTrashCan} /> : t(op)}
+          </Button>)}</td>
+      </tr>;
+    }) : <tr><td className="site-fallback" colSpan={trashed ? 6 : 5}>{fallback}</td></tr>}</tbody>
+  </table>;
 }

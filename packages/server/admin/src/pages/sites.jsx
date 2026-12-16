@@ -2,13 +2,15 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button, HStack, Input, Notification, Panel, Placeholder, SelectPicker, VisuallyHidden } from 'rsuite';
+import { Button, Input, Notification, Pagination, Placeholder, SelectPicker, VisuallyHidden } from 'rsuite';
 import { moderate, request } from '../api/client.js';
 import { ImportResult, ImportSites } from '../components/import-sites.jsx';
-import { eligible, SiteTable } from '../components/site-table.jsx';
+import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
+import { faArrowsRotate } from '@fortawesome/free-solid-svg-icons';
+import { eligible, SiteDialog, SiteTable } from '../components/site-table.jsx';
 import { formatRequestError } from '../i18n/request-error.js';
 
-export function Sites({ busy, setBusy, importing, onCloseImport, onPublishedChange, children }) {
+export function Sites({ busy, setBusy, importing, onCloseImport, onPublishedChange, onOpenImport, onDeploy, deploymentBusy, children }) {
   const { t } = useTranslation();
   const [filters, setFilters] = useState({ status: 'all', q: '', page: 1, limit: 10 });
   const [searchPending, setSearchPending] = useState(false);
@@ -21,7 +23,27 @@ export function Sites({ busy, setBusy, importing, onCloseImport, onPublishedChan
   const [importResult, setImportResult] = useState(null);
   const { status, q, page, limit } = filters;
   const trashed = status === 'deleted';
-  const operations = trashed ? ['restore'] : ['approve', 'delete'];
+  const [dialog, setDialog] = useState(null);
+  const frame = useRef(null);
+  const focusStatus = useRef(false);
+  const operations = trashed ? ['restore', 'purge'] : ['approve', 'delete'];
+
+  useEffect(() => {
+    if (!busy && focusStatus.current) {
+      focusStatus.current = false;
+      document.getElementById('status-' + status)?.focus({ preventScroll: true });
+    }
+  }, [busy, status, result]);
+
+  useEffect(() => {
+    if (!window.ResizeObserver) return;
+    const container = frame.current;
+    const observer = new window.ResizeObserver(([entry]) => {
+      container.style.setProperty('--controls-height', entry.target.offsetHeight + 'px');
+    });
+    observer.observe(container.querySelector('thead'));
+    return () => observer.disconnect();
+  }, []);
 
   useEffect(() => {
     if (!searchPending || composing) return;
@@ -71,6 +93,7 @@ export function Sites({ busy, setBusy, importing, onCloseImport, onPublishedChan
   }
 
   function selectedFor(operation) {
+    if (!result) return [];
     const applicable = result.items.filter(site => eligible(site, operation)).map(site => site.id);
     return selected.filter(id => applicable.includes(id));
   }
@@ -103,11 +126,20 @@ export function Sites({ busy, setBusy, importing, onCloseImport, onPublishedChan
     if (importResult.approvedListChanged) onPublishedChange();
   }
 
-  async function mutate(operation, id) {
+  function actOn(operation, site) {
+    const ids = site ? [site.id] : selectedFor(operation);
+    const action = { operation, ids, bulk: !site, site: site ?? result.items.find(row => row.id === ids[0]) };
+    if (operation === 'delete' || operation === 'purge') setDialog(action);
+    else mutate(action);
+  }
+
+  async function mutate({ operation, ids, bulk }) {
+    setDialog(null);
     setBusy(true);
     setNotice(null);
     try {
-      const response = await moderate(operation, id ? [id] : selectedFor(operation), !id);
+      const response = await moderate(operation, ids, bulk);
+      focusStatus.current = true;
       complete(operation + 'Result', response);
     } catch (error) {
       setNotice({ error });
@@ -116,57 +148,79 @@ export function Sites({ busy, setBusy, importing, onCloseImport, onPublishedChan
     }
   }
 
-  const pages = Math.max(1, Math.ceil((result?.total || 0) / limit));
-  return <><main className="content moderation">
-    <VisuallyHidden as="h1">{t('sites')}</VisuallyHidden>
-    <Panel bordered>
-      <HStack className="site-filters" align="end" wrap mb={16}>
-        <label htmlFor="site-query">{t('search')}
-          <Input id="site-query" type="search" placeholder={t('searchHint')} value={q} disabled={busy}
-            onChange={search}
-            onCompositionStart={event => { setComposing(true); search(event.currentTarget.value); }}
+  function goTo(page) {
+    filter({ page });
+    frame.current.scrollIntoView({ block: 'start' });
+  }
+
+  const last = Math.max(1, Math.ceil((result?.total || 0) / limit));
+  const fallback = listError ? <div id="sites-error" role="alert">
+    <p>{formatRequestError(t, listError, { fallback: 'listFailed' })}</p>
+    <Button onClick={() => reload()}>{t('retry')}</Button>
+  </div> : !result ? <div role="status">
+    <VisuallyHidden>{t('loading')}</VisuallyHidden>
+    <Placeholder.Grid aria-hidden="true" columns={trashed ? 5 : 4} />
+  </div> : <p id="sites-empty">{t('noSites')}</p>;
+
+  return <><main className="moderation">
+    <section className="sites-title">
+      <h1>{t('sites')}</h1>
+      <Button id="open-link-import" disabled={busy} onClick={onOpenImport}>{t('importLinks')}</Button>
+      <Button id="deploy-now" appearance="primary" disabled={deploymentBusy} onClick={onDeploy}>
+        <FontAwesomeIcon icon={faArrowsRotate} />{t('redeploy')}
+      </Button>
+    </section>
+    <div className="site-frame" ref={frame}>
+      <SiteTable items={result?.items ?? []} trashed={trashed} operations={operations} busy={busy}
+        selected={selected} setSelected={setSelected} onAction={actOn} onDetail={site => setDialog({ site })} fallback={fallback}>
+        <div className="site-tools">
+          <div role="group" aria-label={t('status')} className="status-filters">
+            {['all', 'pending', 'approved', 'deleted'].map(key =>
+              <Button key={key} id={'status-' + key} aria-pressed={status === key} disabled={busy}
+                onClick={() => filter({ status: key })} appearance="subtle">
+                {t(key)}<small>{result?.counts?.[key]}</small>
+              </Button>)}
+          </div>
+          <Input id="site-query" type="search" aria-label={t('search')} placeholder={t('searchHint')} value={q} disabled={busy}
+            onChange={search} onCompositionStart={() => setComposing(true)}
             onCompositionEnd={event => { setComposing(false); search(event.currentTarget.value); }} />
-        </label>
-        <SelectPicker id="site-status" label={t('status')} value={status} disabled={busy}
-          searchable={false} cleanable={false} responsive={false}
-          data={['all', 'pending', 'approved', 'deleted'].map(key => ({ value: key, label: t(key) }))}
-          onChange={status => filter({ status })} />
-      </HStack>
-      {listError ? <div id="sites-error" role="alert">
-        <p>{formatRequestError(t, listError, { fallback: 'listFailed' })}</p>
-        <Button onClick={() => reload()}>{t('retry')}</Button></div>
-        : !result ? <div role="status">
-          <VisuallyHidden>{t('loading')}</VisuallyHidden>
-          <Placeholder.Grid aria-hidden="true" columns={trashed ? 5 : 4} />
-        </div> : <>
-          <HStack className="bulk-toolbar" wrap py={12}>
-            <span id="site-count">{t('totalSites', { count: result.total })}</span>
-            <span>{t('selected', { count: selected.length })}</span>
-            {operations.map(op => <Button key={op} id={'bulk-' + op} disabled={busy || !selectedFor(op).length}
-              onClick={() => mutate(op)}>{t(op)}</Button>)}
-          </HStack>
-          <SiteTable items={result.items} trashed={trashed} operations={operations} busy={busy}
-            selected={selected} setSelected={setSelected} onAction={mutate} />
-          <HStack wrap mt={16}>
-            <SelectPicker id="site-limit" className="page-size" label={t('pageSize')} value={limit} disabled={busy}
-              searchable={false} cleanable={false} responsive={false}
-              data={[1, 10, 25, 50].map(size => ({ value: size, label: String(size) }))}
-              onChange={limit => filter({ limit })} />
-            <Button id="previous-page" disabled={busy || page <= 1} onClick={() => filter({ page: page - 1 })}>{t('previous')}</Button>
-            <span>{t('page', { page, pages })}</span>
-            <Button id="next-page" disabled={busy || page >= pages} onClick={() => filter({ page: page + 1 })}>{t('next')}</Button>
-          </HStack>
-        </>}
-    </Panel>
+        </div>
+        <div className="site-bulk">
+          <span>{t('selected', { count: selected.length })}</span>
+          {operations.map(op => {
+            const count = selectedFor(op).length;
+            return <Button key={op} id={'bulk-' + op} disabled={busy || !count} className={'site-' + op}
+              onClick={() => actOn(op)}>{t(op)} ({count})</Button>;
+          })}
+        </div>
+      </SiteTable>
+      {result && <footer className="site-pages">
+        <span aria-live="polite">{t('siteRange', {
+          start: result.total ? (page - 1) * limit + 1 : 0, end: Math.min(page * limit, result.total), total: result.total,
+        })}</span>
+        <SelectPicker id="site-limit" aria-label={t('pageSize')} label={t('pageSize')} value={limit} disabled={busy} placement="autoVerticalEnd"
+          searchable={false} cleanable={false} responsive={false} renderValue={value => String(value)}
+          data={[10, 20, 50, 100].map(size => ({ value: size, label: String(size) }))}
+          onChange={limit => filter({ limit })} />
+        <div className="page-buttons">
+          <Button id="previous-page" aria-label={t('previous')} disabled={busy || page <= 1} onClick={() => goTo(page - 1)}>‹</Button>
+          <Pagination total={Math.max(1, result.total)} activePage={page} limit={limit} disabled={busy} maxButtons={5}
+            onChangePage={goTo} />
+          <Button id="next-page" aria-label={t('next')} disabled={busy || page >= last} onClick={() => goTo(page + 1)}>›</Button>
+        </div>
+      </footer>}
+    </div>
   </main>
+    {dialog && <SiteDialog key={dialog.operation ?? 'detail'} dialog={dialog} onClose={() => setDialog(null)}
+      onAction={actOn} onConfirm={() => mutate(dialog)} />}
     {importing && <ImportSites onClose={onCloseImport} onImport={imported} />}
     {importResult && <ImportResult result={importResult} onClose={dismissImportResult} />}
     <div className="toast-stack">
       {notice && <Notification id="moderation-result" type={notice.error ? 'error' : 'success'}
-        role={notice.error ? 'alert' : 'status'}>
+        closable onClose={() => setNotice(null)} role={notice.error ? 'alert' : 'status'}>
         {notice.error ? <>
           {formatRequestError(t, notice.error, { notFound: 'siteNotFound' })}
-          <Button appearance="link" onClick={() => filter({ page })}>{t('refresh')}</Button>
+          <Button id="refresh-sites" appearance="link" onClick={() => filter({ page })}>{t('refresh')}</Button>
         </> : t(notice.key, { count: notice.changedCount })}
       </Notification>}
       {children}
