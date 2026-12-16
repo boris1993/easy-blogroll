@@ -71,5 +71,5 @@ export function databaseConfig(env) {
     && ['localhost', '127.0.0.1', '::1'].includes(options.host)) {
     options.allowPublicKeyRetrieval = true;
   }
-  return schemaName === undefined ? { dialect, options } : { dialect, options, schemaName };
+  return dialect === 'postgres' ? { dialect, options, schemaName: schemaName ?? 'public' } : { dialect, options };
 }

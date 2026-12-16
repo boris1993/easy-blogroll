@@ -10,6 +10,7 @@ test('prefixed connection settings and equivalent URL fields can be combined', (
     PG_HOST: '::1', PG_PORT: '5433', PG_PASSWORD: 'p@ss', PG_DATABASE: 'blogroll',
   }), {
     dialect: 'postgres',
+    schemaName: 'public',
     options: { host: '::1', database: 'blogroll', port: 5433, user: 'owner', password: 'p@ss', ssl: { rejectUnauthorized: true } },
   });
   for (const mode of ['require', 'verify-full']) {
@@ -18,6 +19,20 @@ test('prefixed connection settings and equivalent URL fields can be combined', (
   }
   assert.deepEqual(databaseConfig({ MYSQL_HOST: 'db', MYSQL_USER: 'user', MYSQL_DATABASE: 'schema' }), {
     dialect: 'mysql', options: { host: 'db', database: 'schema', user: 'user' },
+  });
+});
+
+test('only PostgreSQL defaults to public when no schema is supplied', () => {
+  for (const env of [
+    { PG_HOST: 'db', PG_USER: 'owner', PG_DATABASE: 'app' },
+    { DATABASE_URL: 'postgres://owner@db/app' },
+  ]) {
+    assert.deepEqual(databaseConfig(env), {
+      dialect: 'postgres', schemaName: 'public', options: { host: 'db', user: 'owner', database: 'app' },
+    });
+  }
+  assert.deepEqual(databaseConfig({ DATABASE_URL: 'mysql://owner@db/app' }), {
+    dialect: 'mysql', options: { host: 'db', user: 'owner', database: 'app' },
   });
 });
 
@@ -68,6 +83,8 @@ test('PG_SCHEMA and decoded URL schema enforce the same identifier and reserved 
 
 test('URL schema rejects conflicting values and is unavailable for MySQL', () => {
   const DATABASE_URL = 'postgres://owner@db/app?schema=links';
+  assert.equal(databaseConfig({ DATABASE_URL: DATABASE_URL + '&schema=%6Cinks', PG_SCHEMA: 'links' }).schemaName, 'links');
+  assert.throws(() => databaseConfig({ DATABASE_URL, PG_SCHEMA: 'public' }), /Conflicting database schema/);
   assert.throws(() => databaseConfig({ DATABASE_URL, PG_SCHEMA: 'other' }), /Conflicting database schema/);
   assert.throws(() => databaseConfig({ DATABASE_URL: DATABASE_URL + '&schema=other' }), /Conflicting database schema/);
   assert.throws(() => databaseConfig({ DATABASE_URL: 'mysql://owner@db/app?schema=links' }), /Unsupported database URL option/);
