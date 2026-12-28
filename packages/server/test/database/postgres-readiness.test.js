@@ -10,7 +10,7 @@ import { openDatabase } from '../../core/database/adapter.js';
 import { databaseConfig } from '../../core/database/config.js';
 import { migrate } from '../../core/database/migrate.js';
 import { startServer } from '../../index.js';
-import { freshDatabase } from '../../test-support/database.js';
+import { freshPostgresSchemas } from '../../test-support/database.js';
 
 test('PostgreSQL readiness hashes match the SQL files used by Drizzle', () => {
   const migrationsFolder = fileURLToPath(new URL('../../drizzle/postgres/', import.meta.url));
@@ -21,7 +21,7 @@ test('PostgreSQL readiness hashes match the SQL files used by Drizzle', () => {
 test('PostgreSQL startup accepts later migrations but rejects a changed hash at a required timestamp', {
   skip: !process.env.TEST_PG_URL && 'set TEST_PG_URL',
 }, async t => {
-  const { env } = await freshDatabase(t, process.env.TEST_PG_URL);
+  const { publicEnv: env } = await freshPostgresSchemas(t);
   const config = { ...env, PG_SCHEMA: 'blogroll', BLOGROLL_AUTO_MIGRATE: 'false' };
   const db = openDatabase(databaseConfig(config));
   try {
@@ -46,7 +46,7 @@ for (const state of ['missing', 'empty']) {
   test(`PostgreSQL startup without automatic migration leaves the ${state} schema untouched`, {
     skip: !process.env.TEST_PG_URL && 'set TEST_PG_URL',
   }, async t => {
-    const { env } = await freshDatabase(t, process.env.TEST_PG_URL);
+    const { publicEnv: env } = await freshPostgresSchemas(t);
     const db = openDatabase(databaseConfig(env));
     try {
       if (state === 'empty') await db.query('CREATE SCHEMA blogroll');
@@ -70,7 +70,7 @@ for (const state of ['missing', 'empty']) {
 test('PostgreSQL startup rejects a missing target table even when public has the same table', {
   skip: !process.env.TEST_PG_URL && 'set TEST_PG_URL',
 }, async t => {
-  const { env } = await freshDatabase(t, process.env.TEST_PG_URL);
+  const { publicEnv: env } = await freshPostgresSchemas(t);
   const config = { ...env, PG_SCHEMA: 'blogroll', BLOGROLL_AUTO_MIGRATE: 'false' };
   const db = openDatabase(databaseConfig(config));
   try {
