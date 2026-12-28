@@ -37,11 +37,6 @@ export function ImportSites({ onClose, onImport }) {
         <Feedback message={error} />
       </Modal.Body>
       <Modal.Footer>
-        <Button appearance="link" disabled={busy} onClick={() => {
-          const field = sourceInput.current;
-          field.setRangeText((field.value && !field.value.endsWith('\n') ? '\n' : '') + '{% linkgrid %}\nBlog | https://example.org/\n{% endlinkgrid %}', field.value.length, field.value.length, 'end');
-          field.focus();
-        }}>{t('exampleSource')}</Button>
         <Button id="cancel-link-import" disabled={busy} onClick={onClose}>{t('cancel')}</Button>
         <Submit busy={busy} disabled={busy}>{t('importSubmit')}</Submit>
       </Modal.Footer>
