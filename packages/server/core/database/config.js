@@ -12,6 +12,7 @@ const SECURITY_OPTIONS = new Set([
   'channelbinding', 'enablechannelbinding', 'requireauth', 'requirepeer', 'uselibpqcompat',
   'allowpublickeyretrieval', 'serverpublickey', 'trustservercertificate', 'allowcleartextpasswords',
   'passfile', 'password', 'password1', 'password2', 'password3', 'auth', 'authplugins', 'secureauth',
+  'enablecleartextplugin', 'authswitchhandler', 'insecureauth', 'passwordsha1',
 ]);
 
 function isSecurityOption(name) {

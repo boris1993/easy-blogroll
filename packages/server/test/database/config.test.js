@@ -203,6 +203,7 @@ test('invalid or unsupported security and engine options identify the parameter 
       'sslmode=secret', 'channel_binding=prefer', 'channel_binding=disable', 'channel_binding=',
       'allowPublicKeyRetrieval=true', 'sslrootcert=secret', 'ssl=false', 'rejectUnauthorized=false',
       'tlsVersion=secret', 'require_auth=secret', 'gssencmode=secret', 'enableChannelBinding=false',
+      'enableCleartextPlugin=secret', 'authSwitchHandler=secret', 'insecureAuth=secret', 'passwordSha1=secret',
       ...(engine === 'mysql' ? ['schema=secret', 'channel_binding=require'] : ['schema=-secret']),
     ]) {
       const DATABASE_URL = engine + '://owner:secret@db/app?' + option;

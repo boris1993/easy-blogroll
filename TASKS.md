@@ -1,5 +1,9 @@
 # Open tasks
 
+## Neon connection URLs
+
+- [x] Verify hyphenated PostgreSQL schemas, strict channel binding and redacted warnings for unknown URL parameters. Local Vercel CLI 69.8.0 production migration and login passed against PostgreSQL 17 over TLS. Non-PLUS authentication was rejected. All 82 database and Vercel tests passed. Recheck the authentication hooks when upgrading pg.
+
 ## PostgreSQL schema support
 
 Fresh installations only. DB-38a supersedes the original two-account example in DB-31. The same account migrates and runs the service.

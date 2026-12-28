@@ -22,7 +22,7 @@ test('PostgreSQL defaults to public when opening a pool directly', async () => {
 });
 
 for (const [source, schema] of [['default', 'public'], ['PG_SCHEMA', 'blogroll'], ['URL', 'select'], ['URL', 'blogroll-test']]) {
-  test(`PostgreSQL uses the ${source} schema and UTC for queries and transactions`, {
+  test(`PostgreSQL uses the ${source} schema ${schema} and UTC for queries and transactions`, {
     skip: !process.env.TEST_PG_URL && 'set TEST_PG_URL',
   }, async t => {
     const { env, root } = await freshPostgres(t);

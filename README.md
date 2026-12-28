@@ -22,7 +22,11 @@ For Docker, local Node and Vercel, use one account for migrations and runtime.
 
 Use a direct `DATABASE_URL` or the individual connection variables for one engine. Vercel production builds require `DATABASE_URL`. If you supply the same setting twice, both values must agree. The server ignores the old `MYSQL_DB_*`, `PG_DB_*` and `MYSQL_SCHEMA` aliases. Use `MYSQL_DATABASE` or `PG_DATABASE` for the database name. `PG_SCHEMA` selects a schema within the PostgreSQL database.
 
-PostgreSQL schema names must match `^[a-z_][a-z0-9_]{0,62}$`. Names starting with `pg_` and the name `information_schema` are reserved.
+PostgreSQL schema names must match `^[a-z_][a-z0-9_-]{0,62}$`. Names starting with `pg_` and the name `information_schema` are reserved.
+
+For Neon, keep the TLS and channel binding parameters in the direct connection URL. For example, `postgresql://user:password@host/database?schema=blogroll-test&sslmode=require&channel_binding=require` selects the schema `blogroll-test`. The server requires verified TLS and SCRAM-SHA-256-PLUS when `channel_binding=require` is set. If the endpoint cannot provide channel binding, the connection fails.
+
+The server warns and skips unknown ordinary URL options. Warnings identify the option without logging its value. Invalid settings and unsupported security options stop startup.
 
 Outside production (`NODE_ENV` unset or different from `production`), MySQL connections to `localhost`, `127.0.0.1` or `::1` without TLS may request the server’s RSA key during authentication. Use verified TLS for remote databases and forwarded ports.
 

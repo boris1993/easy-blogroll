@@ -251,7 +251,7 @@ pnpm --dir packages/server exec drizzle-kit generate --config=drizzle.d1.config.
 
 ### PostgreSQL installation and isolation
 
-Select one schema per installation with `PG_SCHEMA` or the `schema` query parameter in `DATABASE_URL`. Both must agree when supplied together. The default is `public`. Names must match `^[a-z_][a-z0-9_]{0,62}$`. Names starting with `pg_` and the name `information_schema` are reserved.
+Select one schema per installation with `PG_SCHEMA` or the `schema` query parameter in `DATABASE_URL`. Both must agree when supplied together. The default is `public`. Names must match `^[a-z_][a-z0-9_-]{0,62}$`. Names starting with `pg_` and the name `information_schema` are reserved. Quote names containing hyphens in SQL, for example `CREATE SCHEMA "blogroll-test"`.
 
 Use one login for migrations and runtime. For an empty, pre-created schema, grant that login [schema privileges](https://www.postgresql.org/docs/current/ddl-schemas.html#DDL-SCHEMAS-PRIV) such as `GRANT ALL PRIVILEGES ON SCHEMA blogroll TO blogroll_app` (`USAGE` and `CREATE`). The login owns the objects it creates. Database-level `CREATE` is required only if the migration runner needs to [create a missing schema](https://www.postgresql.org/docs/current/sql-createschema.html).
 
