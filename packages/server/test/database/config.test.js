@@ -68,11 +68,11 @@ test('PG_SCHEMA and decoded URL schema enforce the same identifier and reserved 
     schema => ({ DATABASE_URL, PG_SCHEMA: schema }),
     schema => ({ DATABASE_URL: DATABASE_URL + '?schema=' + encodeURIComponent(schema) }),
   ]) {
-    for (const schema of ['_', '_links2', 'public', 'pg', 'information_schema2', 'a'.repeat(63)]) {
+    for (const schema of ['_', 'blogroll-test', '_links2', 'public', 'pg', 'information_schema2', 'a'.repeat(63)]) {
       assert.equal(databaseConfig(config(schema)).schemaName, schema);
     }
     for (const schema of [
-      '', 'a'.repeat(64), '2links', 'Links', '友链', 'a-b', 'a.b', 'a,b', 'a b', 'a\n', '"links"',
+      '', 'a'.repeat(64), '2links', 'Links', '友链', '-links', 'a.b', 'a,b', 'a b', 'a\n', '"links"',
       'pg_', 'pg_catalog', 'pg_links', 'information_schema',
     ]) {
       assert.throws(() => databaseConfig(config(schema)), /Invalid PostgreSQL schema name/, JSON.stringify(schema));
@@ -170,4 +170,47 @@ test('rejects unsupported, ambiguous and incomplete database configuration befor
     { DATABASE_URL: 'mysql://u@db/app?allowPublicKeyRetrieval=true' },
     { DATABASE_URL: 'postgres://u@db/app?sslmode=disable' }, { DATABASE_URL: 'mysql://u@db/app#fragment' },
   ]) assert.throws(() => databaseConfig(env));
+});
+
+test('Neon channel_binding requires verified TLS even without sslmode', () => {
+  for (const params of ['sslmode=require&channel_binding=require', 'channel_binding=require', 'channel_binding=require&sslmode=verify-full']) {
+    const config = databaseConfig({ DATABASE_URL: 'postgresql://owner@db/app?schema=blogroll-test&' + params });
+    assert.equal(config.schemaName, 'blogroll-test');
+    assert.deepEqual(config.options, {
+      host: 'db', user: 'owner', database: 'app', ssl: { rejectUnauthorized: true }, enableChannelBinding: true,
+    });
+  }
+});
+
+test('unknown URL parameters warn safely and do not stop parsing on either engine', t => {
+  const warn = t.mock.method(console, 'warn', () => {});
+  for (const engine of ['mysql', 'postgres']) {
+    const DATABASE_URL = engine + '://owner:secret@db/app?application_name=secret&bad%0Asecret=secret&sslmode=require';
+    const config = databaseConfig({ DATABASE_URL });
+    assert.equal(config.options.ssl.rejectUnauthorized, true);
+    assert.equal(Object.hasOwn(config.options, 'application_name'), false);
+  }
+  assert.equal(warn.mock.callCount(), 4);
+  for (const [index, { arguments: args }] of warn.mock.calls.entries()) {
+    if (index % 2 === 0) assert.match(args.join(' '), /application_name/);
+    assert.doesNotMatch(args.join(' '), /secret|owner|[\r\n]/);
+  }
+});
+
+test('invalid or unsupported security and engine options identify the parameter without exposing values', () => {
+  for (const engine of ['postgres', 'mysql']) {
+    for (const option of [
+      'sslmode=secret', 'channel_binding=prefer', 'channel_binding=disable', 'channel_binding=',
+      'allowPublicKeyRetrieval=true', 'sslrootcert=secret', 'ssl=false', 'rejectUnauthorized=false',
+      'tlsVersion=secret', 'require_auth=secret', 'gssencmode=secret', 'enableChannelBinding=false',
+      ...(engine === 'mysql' ? ['schema=secret', 'channel_binding=require'] : ['schema=-secret']),
+    ]) {
+      const DATABASE_URL = engine + '://owner:secret@db/app?' + option;
+      assert.throws(() => databaseConfig({ DATABASE_URL }), error => {
+        assert.ok(error.message.includes(option.split('=')[0]), error.message);
+        assert.doesNotMatch(error.message, /secret|owner/);
+        return true;
+      }, option);
+    }
+  }
 });

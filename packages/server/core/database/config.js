@@ -6,6 +6,23 @@ const ENGINES = {
   postgres: { prefix: 'PG', fields: { ...COMMON_FIELDS, DATABASE: 'database' } },
 };
 
+// Never ignore options that could change transport or authentication requirements.
+const SECURITY_OPTIONS = new Set([
+  'ca', 'cert', 'key', 'clientcert', 'clientkey', 'checkserveridentity', 'rejectunauthorized',
+  'channelbinding', 'enablechannelbinding', 'requireauth', 'requirepeer', 'uselibpqcompat',
+  'allowpublickeyretrieval', 'serverpublickey', 'trustservercertificate', 'allowcleartextpasswords',
+  'passfile', 'password', 'password1', 'password2', 'password3', 'auth', 'authplugins', 'secureauth',
+]);
+
+function isSecurityOption(name) {
+  const key = name.toLowerCase().replace(/[^a-z0-9]/g, '');
+  return SECURITY_OPTIONS.has(key) || /ssl|tls|^(gss|krb|scram|encrypt|verify|authentication|oauth)/.test(key);
+}
+
+function optionLabel(name) {
+  return /^[a-zA-Z0-9_.-]{1,64}$/.test(name) ? name : '[invalid name]';
+}
+
 export function databaseConfig(env) {
   let dialect;
   let schemaName = env.PG_SCHEMA;
@@ -38,8 +55,14 @@ export function databaseConfig(env) {
         schemaName = value;
         continue;
       }
-      if (name !== 'sslmode' || !['require', 'verify-full'].includes(value)) {
-        throw new Error('Unsupported database URL option');
+      if (name === 'channel_binding' && engine === 'postgres' && value === 'require') {
+        options.enableChannelBinding = true;
+      } else if (name !== 'sslmode' || !['require', 'verify-full'].includes(value)) {
+        if (name === 'schema' || isSecurityOption(name)) {
+          throw new Error(`Unsupported database URL option: ${optionLabel(name)}`);
+        }
+        console.warn(`Ignoring unknown database URL option: ${optionLabel(name)}`);
+        continue;
       }
       options.ssl = engine === 'mysql' ? { rejectUnauthorized: true, verifyIdentity: true } : { rejectUnauthorized: true };
     }
@@ -60,7 +83,7 @@ export function databaseConfig(env) {
   }
   if (schemaName !== undefined) {
     select('postgres');
-    if (typeof schemaName !== 'string' || !/^[a-z_][a-z0-9_]{0,62}$/.test(schemaName)
+    if (typeof schemaName !== 'string' || !/^[a-z_][a-z0-9_-]{0,62}$/.test(schemaName)
       || schemaName.startsWith('pg_') || schemaName === 'information_schema') {
       throw new Error('Invalid PostgreSQL schema name');
     }

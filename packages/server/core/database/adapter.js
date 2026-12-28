@@ -6,6 +6,7 @@ import { drizzle as mysqlDrizzle } from 'drizzle-orm/mysql2';
 import { drizzle as postgresDrizzle } from 'drizzle-orm/node-postgres';
 import * as mysqlSchema from './mysql-schema.js';
 import * as postgresSchema from './postgres-schema.js';
+import { ChannelBindingClient } from './postgres-channel-binding.js';
 
 export function openDatabase({ dialect, options, schemaName = dialect === 'postgres' ? 'public' : undefined }, { onPool } = {}) {
   const isMysql = dialect === 'mysql';
@@ -18,6 +19,7 @@ export function openDatabase({ dialect, options, schemaName = dialect === 'postg
     })
     : new pg.Pool({
       port: 5432, ssl: false, ...options,
+      ...(options.enableChannelBinding ? { Client: ChannelBindingClient } : {}),
       password: () => options.password ?? '',
       client_encoding: 'UTF8', sslnegotiation: 'postgres',
       max: 5,
