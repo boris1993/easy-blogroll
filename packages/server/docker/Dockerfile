@@ -20,6 +20,7 @@ COPY --from=production /workspace/packages/server/node_modules ./node_modules
 COPY --from=portal /workspace/packages/server/admin/dist ./admin/dist
 COPY packages/server/core ./core
 COPY packages/server/drizzle ./drizzle
+RUN chmod -R a+rX ./drizzle
 COPY packages/server/scripts/db-migrate.js ./scripts/db-migrate.js
 COPY packages/server/index.js packages/server/assets.js packages/server/package.json ./
 USER node
