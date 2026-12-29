@@ -80,7 +80,9 @@ body {
 .bar-inner nav {
   --rs-navs-text: var(--muted);
   --rs-navs-selected: var(--accent);
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  width: max-content;
   align-self: stretch;
   align-items: stretch;
   gap: 26px;
