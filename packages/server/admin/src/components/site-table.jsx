@@ -81,7 +81,6 @@ export function SiteTable({ items, trashed, operations, busy, selected, setSelec
           <VisuallyHidden>{t('selectSite', { name: site.siteName })}</VisuallyHidden>
         </Checkbox></td>
         <td><Button className="site-summary" disabled={busy} appearance="subtle" onClick={() => onDetail(site)}>
-          <span aria-hidden="true" className={'site-mark mark-' + (site.id - 1) % 6}>{Array.from(site.siteName)[0]}</span>
           <span>{site.siteName}<small>{site.siteUrl.replace(/^https?:\/\//i, '')}</small></span>
         </Button></td>
         <td><span className={'site-badge ' + (site.isApproved ? 'approved' : 'pending')}>

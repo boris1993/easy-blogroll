@@ -75,16 +75,9 @@
 .site-row .rs-checkbox label { padding: 0; min-height: 16px; }
 .select-page-label { position: absolute; clip-path: inset(50%); white-space: nowrap; }
 .site-row.is-selected { background: color-mix(in srgb, var(--tint) 55%, var(--panel)); }
-.site-summary.rs-btn { gap: 12px; max-width: 96%; padding: 0; text-align: left; }
-.site-summary > span:last-child, .site-summary small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.site-summary.rs-btn { max-width: 96%; padding: 0; text-align: left; }
+.site-summary > span, .site-summary small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .site-summary small { font-size: 13px; color: var(--muted); font-weight: 400; }
-.site-mark { font: 600 18px/40px Georgia, serif; text-align: center; min-width: 40px; border-radius: 12px; }
-.mark-0 { background: #d9efe7; color: #27775b; }
-.mark-1 { background: #eee6ff; color: #7243bf; }
-.mark-2 { background: #ffebdd; color: #b85c23; }
-.mark-3 { background: #e4edff; color: #315bc4; }
-.mark-4 { background: #d9f0f4; color: #227b8b; }
-.mark-5 { background: #f8e2eb; color: #bb4a7a; }
 .site-badge {
   display: inline-block;
   font: 13px system-ui, sans-serif;
@@ -112,6 +105,7 @@
   background: var(--tint);
   color: var(--accent);
 }
+.moderation .site-summary.rs-btn:hover { background: transparent; }
 .moderation .site-bulk :is(.site-delete, .site-purge):enabled,
 .moderation .site-actions .site-purge, .moderation .site-actions .site-delete:hover:not(:disabled) {
   background: #c33240;
@@ -152,7 +146,7 @@
   .status-filters .rs-btn { padding: 6px; font-size: 13px; gap: 4px; }
   #site-query { width: 100%; }
   .moderation thead .site-row { display: flex; }
-  .moderation th:not(:first-child), .site-mark { display: none; }
+  .moderation th:not(:first-child) { display: none; }
   .select-page-label { position: static; clip-path: none; padding-left: 8px; }
   .moderation tbody .site-row { grid-template-columns: 22px minmax(0, 1fr) auto; gap: 8px; padding: 14px; }
   .site-row td:first-child { grid-row: 1 / 3; }
