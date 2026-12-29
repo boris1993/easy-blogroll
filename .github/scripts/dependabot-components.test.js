@@ -20,7 +20,7 @@ function detect(t, { file, editLock }) {
     lockfileVersion: '9.0',
     importers: {
       docs: { devDependencies: { renderer: { version: '1.0.0' } } },
-      'packages/plugin': { dependencies: { hexo: { version: '1.0.0' } } },
+      'packages/plugins/hexo-next': { dependencies: { hexo: { version: '1.0.0' } } },
       'packages/server': { dependencies: { server: { version: '1.0.0' } } },
       'packages/server/cloudflare': { dependencies: { wrangler: { version: '1.0.0' } } },
     },
@@ -61,7 +61,7 @@ function detect(t, { file, editLock }) {
 }
 
 test('a plugin manifest change selects only the plugin', t => {
-  assert.deepEqual(detect(t, { file: 'packages/plugin/package.json' }), ['plugin']);
+  assert.deepEqual(detect(t, { file: 'packages/plugins/hexo-next/package.json' }), ['plugin']);
 });
 
 test('a lockfile-only transitive change selects only the affected renderer importer', t => {

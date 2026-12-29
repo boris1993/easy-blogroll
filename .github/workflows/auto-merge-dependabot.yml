@@ -63,7 +63,7 @@ jobs:
         run: |
           case "$COMPONENT" in
             docs) set -- --filter docs ;;
-            plugin) set -- --filter @boris1993/hexo-next-blogroll ;;
+            plugin) set -- --filter @boris1993/hexo-next-easy-blogroll ;;
             server) set -- --filter './packages/server' --filter './packages/server/**' ;;
             *) exit 1 ;;
           esac
@@ -75,13 +75,13 @@ jobs:
         run: pnpm --filter docs run docs:build
       - name: Test plugin
         if: matrix.component == 'plugin'
-        run: pnpm --filter @boris1993/hexo-next-blogroll test
+        run: pnpm --filter @boris1993/hexo-next-easy-blogroll test
       - name: Build server admin
         if: matrix.component == 'server'
-        run: pnpm --filter @boris1993/hexo-next-blogroll-server build
+        run: pnpm --filter @boris1993/easy-blogroll-server build
       - name: Test server
         if: matrix.component == 'server'
-        run: pnpm --filter @boris1993/hexo-next-blogroll-server test
+        run: pnpm --filter @boris1993/easy-blogroll-server test
 
   dependabot:
     name: Enable Dependabot auto-merge

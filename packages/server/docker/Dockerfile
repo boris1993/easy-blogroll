@@ -5,12 +5,12 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY packages/server/package.json packages/server/package.json
 
 FROM dependencies AS portal
-RUN pnpm --filter @boris1993/hexo-next-blogroll-server install --frozen-lockfile
+RUN pnpm --filter @boris1993/easy-blogroll-server install --frozen-lockfile
 COPY packages/server/admin packages/server/admin
 RUN pnpm --dir packages/server build
 
 FROM dependencies AS production
-RUN pnpm --filter @boris1993/hexo-next-blogroll-server install --prod --frozen-lockfile
+RUN pnpm --filter @boris1993/easy-blogroll-server install --prod --frozen-lockfile
 
 FROM node:24-bookworm-slim
 ENV NODE_ENV=production

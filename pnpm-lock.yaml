@@ -298,7 +298,7 @@ importers:
 
   packages/server/cloudflare:
     dependencies:
-      '@boris1993/hexo-next-blogroll-server':
+      '@boris1993/easy-blogroll-server':
         specifier: workspace:*
         version: link:..
     devDependencies:
@@ -308,7 +308,7 @@ importers:
 
   packages/server/vercel:
     dependencies:
-      '@boris1993/hexo-next-blogroll-server':
+      '@boris1993/easy-blogroll-server':
         specifier: workspace:*
         version: link:..
 

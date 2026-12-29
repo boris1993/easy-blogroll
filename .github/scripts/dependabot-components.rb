@@ -4,7 +4,7 @@ require 'yaml'
 
 COMPONENTS = {
   'docs' => 'docs',
-  'packages/plugin' => 'plugin',
+  'packages/plugins/hexo-next' => 'plugin',
   'packages/server' => 'server'
 }.freeze
 DEPENDENCY_FIELDS = %w[dependencies devDependencies optionalDependencies].freeze
