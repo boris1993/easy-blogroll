@@ -220,6 +220,18 @@ test('sign-in follows the system appearance until the owner selects a theme', as
   await assertPreferences('zh-hant', true);
 });
 
+test('sign-in headings and browser titles show the brand once in each language', async () => {
+  await open('/admin/login');
+  for (const [language, expected] of [
+    ['en', 'Sign in to Easy Blogroll'], ['zh-hans', '登录 Easy Blogroll'], ['zh-hant', '登入 Easy Blogroll'],
+  ]) {
+    await chooseLanguage(language);
+    assert.equal(select('.brand').textContent, 'Easy Blogroll');
+    assert.equal(select('h1').textContent, expected);
+    assert.equal(document.title, expected);
+  }
+});
+
 test('navigation, headings and browser titles match in all three languages', async t => {
   mockDeployment(t);
   await open('/admin');
@@ -241,7 +253,8 @@ test('navigation, headings and browser titles match in all three languages', asy
       assert.equal(select('main #logout'), null);
       await assertPreferences(language, false);
       assert.equal(select('h1').textContent, expected);
-      assert.equal(document.title, expected + ' · Blogroll');
+      assert.equal(select('.brand').textContent, 'Easy Blogroll');
+      assert.equal(document.title, expected + ' · Easy Blogroll');
     }
   }
 });
@@ -494,8 +507,8 @@ test('settings enroll an authenticator and require the current password for repl
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const rejectedCode = Promise.withResolvers();
   const enrollment = [
-    'otpauth://totp/Blogroll:Owner?secret=JBSWY3DPEHPK3PXP&issuer=Blogroll',
-    'otpauth://totp/Blogroll:Owner?secret=GEZDGNBVGY3TQOJQ&issuer=Blogroll',
+    'otpauth://totp/Easy%20Blogroll:Owner?secret=JBSWY3DPEHPK3PXP&issuer=Easy%20Blogroll',
+    'otpauth://totp/Easy%20Blogroll:Owner?secret=GEZDGNBVGY3TQOJQ&issuer=Easy%20Blogroll',
   ];
   let setup = 0;
   mockApi(t, (path, method, body) => {

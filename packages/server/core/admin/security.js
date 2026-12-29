@@ -44,7 +44,7 @@ export function decryptSecret(value, key) {
 }
 
 export function newAuthenticator(username) {
-  return new TOTP({ issuer: 'Blogroll', label: username, algorithm: 'SHA1', digits: 6, period: 30, secret: new Secret({ size: 20 }) });
+  return new TOTP({ issuer: 'Easy Blogroll', label: username, algorithm: 'SHA1', digits: 6, period: 30, secret: new Secret({ size: 20 }) });
 }
 
 export function verifyStep(ciphertext, token, now, last, key) {

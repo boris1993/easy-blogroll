@@ -21,7 +21,7 @@ export async function passkeyOptions(ctx, enrollment) {
   const descriptors = rows.map(row => ({ id: row.credentialId.toString('base64url'), transports: row.transports }));
   const publicKey = enrollment
     ? await generateRegistrationOptions({
-      rpName: 'Blogroll', rpID, userID: new Uint8Array(admin.webauthnUserHandle),
+      rpName: 'Easy Blogroll', rpID, userID: new Uint8Array(admin.webauthnUserHandle),
       userName: rpID, excludeCredentials: descriptors, timeout: 300000,
       authenticatorSelection: { userVerification: 'required', residentKey: 'preferred' },
     })

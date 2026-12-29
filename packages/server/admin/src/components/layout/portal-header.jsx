@@ -12,7 +12,7 @@ export function PortalHeader({ theme, onThemeChange, navigation, children }) {
   const { t, i18n } = useTranslation();
   const language = i18n.resolvedLanguage;
   return <header className="topbar"><HStack className="bar-inner" wrap>
-      <strong className="brand"><FontAwesomeIcon icon={faLink} />Blogroll</strong>
+      <strong className="brand"><FontAwesomeIcon icon={faLink} />Easy Blogroll</strong>
       {navigation}
       <HStack className="preferences">
         <Dropdown id="language" appearance="subtle" aria-label={t('language')} title={<FontAwesomeIcon icon={faLanguage} aria-hidden="true" />}

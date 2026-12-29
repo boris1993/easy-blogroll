@@ -105,6 +105,8 @@ for (const type of ['MYSQL', 'PG']) {
       await error(confirm(expired.flowId, '000000'), 400, 'INVALID_FLOW');
       const enrolled = await setup();
       const otp = URI.parse(enrolled.otpauthUri);
+      assert.equal(otp.issuer, 'Easy Blogroll');
+      assert.equal(otp.label, 'localhost');
       const code = () => otp.generate({ timestamp: now });
       await error(confirm(enrolled.flowId, code(), c), 400, 'INVALID_FLOW');
       await error(confirm(enrolled.flowId, 'bad'), 400, 'INVALID_TOTP');
@@ -138,6 +140,7 @@ for (const type of ['MYSQL', 'PG']) {
       assert.deepEqual(await totpStatus(), { totpEnabled: false });
       assert.equal((await login(valid)).status, 200);
       const options = await json(post(admin + '/passkeys/options', {}, a));
+      assert.deepEqual(options.publicKey.rp, { name: 'Easy Blogroll', id: 'localhost' });
       assert.equal(options.publicKey.user.id, row.webauthn_user_handle.toString('base64url'));
       assert.equal(options.publicKey.authenticatorSelection.userVerification, 'required');
       await error(post(admin + '/passkeys', { flowId: options.flowId, credential: {}, name: 'Laptop' }, c), 400, 'INVALID_FLOW');

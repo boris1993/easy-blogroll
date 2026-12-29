@@ -29,7 +29,7 @@ function PortalContent() {
   }, [chosenTheme]);
   const settingsPage = path === '/admin/settings';
   const signedIn = path !== '/admin/login';
-  const title = signedIn ? (settingsPage ? t('account') : t('sites')) : t('login');
+  const title = signedIn ? t(settingsPage ? 'account' : 'sites') + ' · Easy Blogroll' : t('login');
   const [, setNavigation] = useState(0);
   useEffect(() => {
     const update = () => setNavigation(version => version + 1);
@@ -40,7 +40,7 @@ function PortalContent() {
   useEffect(() => {
     document.documentElement.lang = language;
     document.documentElement.dataset.theme = theme;
-    document.title = title + ' · Blogroll';
+    document.title = title;
   }, [language, theme, title]);
 
   const headerProps = {

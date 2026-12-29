@@ -28,6 +28,6 @@ if (import.meta.main) {
       throw new Error('Set DATABASE_URL in the production build environment to a direct database connection.');
     }
     await migrateDatabase(process.env);
-    console.log('Blogroll database is ready.');
+    console.log('Easy Blogroll database is ready.');
   }
 }

@@ -100,7 +100,7 @@ export async function startServer(env = process.env, dependencies) {
 
 if (import.meta.main) {
   const service = await startServer();
-  console.log(`Blogroll listening on port ${service.server.address().port}`);
+  console.log(`Easy Blogroll listening on port ${service.server.address().port}`);
   process.once('SIGTERM', () => service.close());
   process.once('SIGINT', () => service.close());
 }

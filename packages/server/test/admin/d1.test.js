@@ -48,6 +48,8 @@ test('D1 commits admin actions atomically and consumes each sign-in factor once 
   const action = (method, endpoint, body) => request(method, admin + endpoint, body, first);
   const setup = await json(action('POST', '/totp/setup', {}));
   const otp = URI.parse(setup.otpauthUri);
+  assert.equal(otp.issuer, 'Easy Blogroll');
+  assert.equal(otp.label, new URL(origin).hostname);
   const code = () => otp.generate({ timestamp: now });
   const confirmed = await race(() => action('POST', '/totp/confirm', { flowId: setup.flowId, totpCode: code() }), [200, 409]);
   const { recoveryCode } = await confirmed.json();
@@ -62,6 +64,7 @@ test('D1 commits admin actions atomically and consumes each sign-in factor once 
 
   const key = testAuthenticator(origin);
   const optionsToEnroll = await json(action('POST', '/passkeys/options', {}));
+  assert.deepEqual(optionsToEnroll.publicKey.rp, { name: 'Easy Blogroll', id: new URL(origin).hostname });
   const registered = await race(() => action('POST', '/passkeys', {
     name: 'Laptop', flowId: optionsToEnroll.flowId, credential: key.enroll(optionsToEnroll.publicKey),
   }), [201, 400]);
