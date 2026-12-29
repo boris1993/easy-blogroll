@@ -2,8 +2,8 @@
 
 ## Project overview
 
-This project connects one Hexo site using the NexT theme to a service managed by one administrator.
-Visitors submit links, the owner moderates them, and the next Hexo build publishes approved links alongside manual entries.
+Easy Blogroll connects one blog to a self-hosted service managed by one administrator. The current plugin supports Hexo with NexT.
+Visitors submit links, the owner moderates them, and the next blog build publishes approved links alongside manual entries.
 Keep the design simple for this low-concurrency workload.
 
 ## Documentation and ownership
@@ -18,8 +18,8 @@ Keep the design simple for this low-concurrency workload.
 ### Hexo plugin
 
 - Target NexT only. Use CommonJS and vanilla JavaScript. Reuse Hexo and NexT facilities where possible.
-- Read the theme's `blogroll` section from `_config.next.yml`. [default.yml](packages/plugin/default.yml) sets `enable: false`.
-  [config.js](packages/plugin/src/config/config.js) supplies the defaults `enable: false` and `lang: zh-hans` before applying overrides and [validating them](packages/plugin/src/config/validate.js).
+- Read the theme's `blogroll` section from `_config.next.yml`. [default.yml](packages/plugins/hexo-next/default.yml) sets `enable: false`.
+  [config.js](packages/plugins/hexo-next/src/config/config.js) supplies the defaults `enable: false` and `lang: zh-hans` before applying overrides and [validating them](packages/plugins/hexo-next/src/config/validate.js).
 - Process at most one `{% blogroll_submit_form %}` and one `{% generate_linkgrid %}` on the configured page. Ignore both elsewhere.
 - Keep public form validation consistent with the submission API. Also reject fields that conflict with the target grid's delimiter, using NexT's default when undetectable.
 - Fetch once per enabled build with a generation marker, even when Hexo reuses an unchanged page. Skip the request without a marker.
@@ -65,7 +65,7 @@ Keep the design simple for this low-concurrency workload.
 ## Subagents and handoff
 
 - The main agent owns planning, shared files, delegation, integration and user communication. Work within the requested scope.
-- Delegate independent package work to `hexo_plugin` for `packages/plugin/` and `server_fullstack` for `packages/server/`, including their tests.
+- Delegate independent package work to `hexo_plugin` for `packages/plugins/hexo-next/` and `server_fullstack` for `packages/server/`, including their tests.
   Ask `reviewer` to check each milestone's diff and verification evidence read-only. Report locations, triggers, impact and unverified checks.
 - Specify editable files, dependencies, contracts and acceptance checks. Repeat this escalation rule in every assignment.
   Resolve routine choices locally. For blockers or decisions outside scope, pause affected work and send the main agent evidence, options and a recommendation.
@@ -89,7 +89,7 @@ Run `pnpm install` at the repository root. Use these commands from the same dire
 | Integrated suite | `pnpm test` |
 
 - Use `node:test` and place focused regression cases in `test/<feature>/*.test.js`. Maintain at least 80% branch coverage.
-- Use jsdom for browser behavior and [lifecycle tests](packages/plugin/test/integration/lifecycle.test.js) for Hexo with NexT.
+- Use jsdom for browser behavior and [lifecycle tests](packages/plugins/hexo-next/test/integration/lifecycle.test.js) for Hexo with NexT.
 - For manual plugin checks, follow [Connect a NexT site](README.md#connect-a-next-site). Set `BLOGROLL_BUILD_SECRET` when generating links and run `pnpm exec hexo generate --bail` from the blog root.
 - For server changes, start the service with test configuration and exercise the affected behavior. Follow [Run tests](README.md#run-tests) for real database and Wrangler prerequisites. Report skipped checks.
 - Verify migration, startup and release changes on the affected engines and deployment targets, including failure and retry paths.

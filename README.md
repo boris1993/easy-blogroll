@@ -1,6 +1,8 @@
-# Hexo NexT blogroll
+# Easy Blogroll
 
-The plugin adds a link exchange form and build-time blogroll entries to a Hexo site using NexT. The server stores submissions, serves the approved list, and hosts the admin portal for moderation and deployment webhooks.
+Easy Blogroll is a self-hosted blogroll management system that automates link submissions, moderation, and publishing through integrations with blogging platforms.
+
+The current plugin supports Hexo with the NexT theme. Find it in `packages/plugins/hexo-next/`. The API, admin portal and deployment adapters live in `packages/server/`.
 
 ## Set up the server
 
@@ -49,8 +51,8 @@ Local startup applies pending migrations and creates the installation keys. Keep
 Build and run the image from the repository root. Put the server settings in an environment file and use a database address the container can reach.
 
 ```sh
-docker build -f packages/server/docker/Dockerfile -t hexo-next-blogroll .
-docker run --rm --env-file .env -e NODE_ENV=development -p 127.0.0.1:3000:3000 hexo-next-blogroll
+docker build -f packages/server/docker/Dockerfile -t easy-blogroll .
+docker run --rm --env-file .env -e NODE_ENV=development -p 127.0.0.1:3000:3000 easy-blogroll
 ```
 
 For a mounted Docker secret, set `BLOGROLL_ADMIN_PASSWORD_FILE` to its path inside the container. This takes precedence over the password environment variable.
@@ -58,7 +60,7 @@ For a mounted Docker secret, set `BLOGROLL_ADMIN_PASSWORD_FILE` to its path insi
 The container runs migrations before opening port 3000. Read `docker logs <container>` if it exits before startup. To run only migrations, use the same image and keep the same database settings in `.env`.
 
 ```sh
-docker run --rm --env-file .env hexo-next-blogroll node scripts/db-migrate.js
+docker run --rm --env-file .env easy-blogroll node scripts/db-migrate.js
 ```
 
 After migrating separately, set `BLOGROLL_AUTO_MIGRATE=false` when starting the container. The server will still check that the database is ready.
@@ -87,8 +89,8 @@ Check the deployment's **Build Logs** if the production migration fails. The Ver
 
 Choose the deployment path that matches your setup. Both paths use the same Worker and apply pending D1 migrations before upload.
 
-- **New Worker**. Use [Deploy to Cloudflare](https://deploy.workers.cloudflare.com/?url=https%3A%2F%2Fgithub.com%2Fboris1993%2Fhexo-next-blogroll) with the repository root as **Root directory**. Cloudflare provisions D1 and writes the database ID to the [root Wrangler configuration](wrangler.json). The release script reads the `DB` binding unless you override it with `D1_DATABASE_ID`. See [automatic resource provisioning](https://developers.cloudflare.com/workers/platform/deploy-buttons/#automatic-resource-provisioning).
-- **Connect an existing Worker manually**. In the same account, open **Storage & databases → D1**, [create an empty database](https://developers.cloudflare.com/d1/get-started/) named `hexo-blogroll`, and copy its ID. Connect the Git repository, set **Root directory** to `packages/server/cloudflare` and paste the ID as `D1_DATABASE_ID` under **Settings → Build → Build variables and secrets**. Leave the placeholder in the [wrapper configuration](packages/server/cloudflare/wrangler.json).
+- **New Worker**. Use [Deploy to Cloudflare](https://deploy.workers.cloudflare.com/?url=https%3A%2F%2Fgithub.com%2Fboris1993%2Feasy-blogroll) with the repository root as **Root directory**. Cloudflare provisions D1 and writes the database ID to the [root Wrangler configuration](wrangler.json). The release script reads the `DB` binding unless you override it with `D1_DATABASE_ID`. See [automatic resource provisioning](https://developers.cloudflare.com/workers/platform/deploy-buttons/#automatic-resource-provisioning).
+- **Connect an existing Worker manually**. In the same account, open **Storage & databases → D1**, [create an empty database](https://developers.cloudflare.com/d1/get-started/) named `easy-blogroll`, and copy its ID. Connect the Git repository, set **Root directory** to `packages/server/cloudflare` and paste the ID as `D1_DATABASE_ID` under **Settings → Build → Build variables and secrets**. Leave the placeholder in the [wrapper configuration](packages/server/cloudflare/wrangler.json).
 
 In the Worker, set `BLOGROLL_ADMIN_PASSWORD` and `TURNSTILE_SECRET_KEY` under **Settings → Variables & Secrets**. The Worker runs cleanup hourly.
 
@@ -106,7 +108,7 @@ Under **Build → API token**, select a Workers Builds API token with **Account 
 
 After the first D1 deployment, open the Worker URL and sign in using the configured password. In **Settings → Build secret**, copy the new build secret into `BLOGROLL_BUILD_SECRET` in your Hexo build environment. Switching an existing Worker starts a fresh installation and leaves the old database and Hyperdrive resources in place. You can remove the old Cloudflare build variables `HYPERDRIVE_ID`, `HYPERDRIVE_PREVIEW_ID`, and `DATABASE_URL` once the D1 deployment is live.
 
-For optional previews, create a separate D1 database named `hexo-blogroll-preview`, add its ID as the preview build secret `D1_PREVIEW_DATABASE_ID`, and set **Preview command** to `pnpm run preview`. The script migrates and binds the database you select. Copy the ID from the separate preview database. When both database IDs are available to the preview build, the script also checks that they differ. With the preview ID left blank, the command logs a skip and exits successfully. [Preview database migrations](https://developers.cloudflare.com/workers/previews/resources/#d1-migrations)
+For optional previews, create a separate D1 database named `easy-blogroll-preview`, add its ID as the preview build secret `D1_PREVIEW_DATABASE_ID`, and set **Preview command** to `pnpm run preview`. The script migrates and binds the database you select. Copy the ID from the separate preview database. When both database IDs are available to the preview build, the script also checks that they differ. With the preview ID left blank, the command logs a skip and exits successfully. [Preview database migrations](https://developers.cloudflare.com/workers/previews/resources/#d1-migrations)
 
 If the dashboard shows **Set up Worker Previews** under **Settings → Builds**, follow that setup before enabling the preview command. For link submissions in previews, add a Turnstile secret separately under **Settings → Variables & Secrets → Previews Base** as `TURNSTILE_SECRET_KEY`. [Switch existing preview builds](https://developers.cloudflare.com/workers/ci-cd/builds/build-branches/#existing-workers-connected-to-builds) · [Preview secrets](https://developers.cloudflare.com/workers/previews/configuration/#secrets)
 
@@ -114,7 +116,7 @@ From the repository root, use `pnpm --dir packages/server/cloudflare run db:migr
 
 ## Connect a NexT site
 
-Install the plugin package in the Hexo site. To test with a local checkout, run `pnpm add /path/to/hexo-next-blogroll-generator/packages/plugin` from the site directory.
+Install `@boris1993/hexo-next-easy-blogroll` in the Hexo site. To test with a local checkout, run `pnpm add /path/to/easy-blogroll/packages/plugins/hexo-next` from the site directory.
 
 Add the configuration to the site's `_config.next.yml`.
 
