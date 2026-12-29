@@ -33,7 +33,7 @@ export function releaseConfig(mode, env, configFile = template) {
 
   const binding = { ...templateBinding, database_id: databaseId };
   if (preview) {
-    binding.database_name = 'hexo-blogroll-preview';
+    binding.database_name = 'easy-blogroll-preview';
     delete config.d1_databases;
     config.previews = { ...config.previews, d1_databases: [binding] };
   } else {

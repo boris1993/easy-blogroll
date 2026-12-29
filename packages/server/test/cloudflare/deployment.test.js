@@ -16,13 +16,13 @@ const previewId = 'bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb';
 const placeholderId = '00000000-0000-0000-0000-000000000000';
 const productionBinding = {
   binding: 'DB',
-  database_name: 'hexo-blogroll',
+  database_name: 'easy-blogroll',
   database_id: productionId,
   migrations_dir: '../drizzle/d1',
 };
 const previewBinding = {
   ...productionBinding,
-  database_name: 'hexo-blogroll-preview',
+  database_name: 'easy-blogroll-preview',
   database_id: previewId,
 };
 
@@ -95,6 +95,19 @@ function configPaths(cwd, config) {
     migrations: resolve(cwd, config.d1_databases.find(({ binding }) => binding === 'DB').migrations_dir),
   };
 }
+
+test('both Cloudflare entry points use the Easy Blogroll Worker and D1 defaults', () => {
+  const env = { D1_DATABASE_ID: productionId, D1_PREVIEW_DATABASE_ID: previewId };
+  for (const directory of [repository, wrapper]) {
+    const template = join(directory, 'wrangler.json');
+    const production = releaseConfig('deploy', env, template);
+    const preview = releaseConfig('preview', env, template);
+    assert.equal(production.name, 'easy-blogroll');
+    assert.equal(preview.name, production.name);
+    assert.equal(production.d1_databases[0].database_name, productionBinding.database_name);
+    assert.equal(preview.previews.d1_databases[0].database_name, previewBinding.database_name);
+  }
+});
 
 test('the Workers Builds deploy command requires a D1 database ID before calling Wrangler', (t) => {
   const result = run(t, 'deploy', {});
