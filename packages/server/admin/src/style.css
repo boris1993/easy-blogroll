@@ -88,7 +88,8 @@ body {
   gap: 10px;
 }
 .bar-inner nav a { padding: 0; font-weight: 500; }
-.bar-inner nav > .rs-nav-bar { display: none; }
+.bar-inner nav > .rs-nav-bar,
+.bar-inner nav .rs-ripple-pond { display: none; }
 .auth-layout { margin-inline: auto; width: min(420px,93%); padding: clamp(40px,16vh,154px) 0 36px; }
 .auth-layout article,.settings-page article { border: 1px solid var(--line); border-radius: 14px; background: var(--panel); }
 .auth-layout article { padding: 32px; box-shadow: 0 8px 28px #0c182509; }
