@@ -1,9 +1,10 @@
 {
-  "name": "root",
+  "name": "easy-blogroll",
   "private": true,
   "type": "module",
   "workspaces": [
     "packages/*",
+    "packages/plugins/*",
     "packages/server/cloudflare",
     "packages/server/vercel",
     "docs"
@@ -13,7 +14,7 @@
     "deploy": "pnpm --dir packages/server/cloudflare exec node release.js deploy --repository-root",
     "preview": "pnpm --dir packages/server/cloudflare exec node release.js preview --repository-root",
     "test": "node --test",
-    "plugin:test": "pnpm --dir packages/plugin test",
+    "plugin:test": "pnpm --dir packages/plugins/hexo-next test",
     "server:test": "pnpm --dir packages/server test"
   },
   "devEngines": {

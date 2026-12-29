@@ -1,5 +1,6 @@
 packages:
   - packages/*
+  - packages/plugins/*
   - packages/server/cloudflare
   - packages/server/vercel
   - docs

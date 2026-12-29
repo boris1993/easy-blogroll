@@ -1,10 +1,10 @@
 {
-  "name": "@boris1993/hexo-next-blogroll",
+  "name": "@boris1993/hexo-next-easy-blogroll",
   "version": "0.0.1",
-  "description": "Blogroll plugin for Hexo theme NexT: allows user submit blogroll link through a form, and generates linkgrid items automatically.",
+  "description": "Easy Blogroll for the Hexo NexT theme lets visitors submit links and adds approved links to the linkgrid during site generation.",
   "author": "boris1993",
   "license": "MIT",
-  "homepage": "",
+  "homepage": "https://github.com/boris1993/easy-blogroll#readme",
   "main": "index.js",
   "keywords": [
     "hexo",
@@ -12,14 +12,16 @@
     "hexo-plugin",
     "hexo-next",
     "hexo-theme-next",
-    "blogroll"
+    "blogroll",
+    "easy-blogroll"
   ],
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/boris1993/hexo-next-blogroll.git"
+    "url": "git+https://github.com/boris1993/easy-blogroll.git",
+    "directory": "packages/plugins/hexo-next"
   },
   "bugs": {
-    "url": "https://github.com/boris1993/hexo-next-blogroll/issues"
+    "url": "https://github.com/boris1993/easy-blogroll/issues"
   },
   "scripts": {
     "test": "node --test"
