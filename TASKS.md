@@ -1,5 +1,54 @@
 # Open tasks
 
+## Easy Blogroll rename and workspace restructuring
+
+- 75e80b3 moved the plugin. Two Hexo 8.1.2 / NexT 8.29.1 builds with a mock API verified automatic discovery, the form and refreshed links.
+- 17fdd15 updated the README and repository instructions. VuePress built 23 pages under `/easy-blogroll/` with no missing internal page targets. Site edits remain uncommitted by request.
+- f3a12b6 renamed workspace packages and updated CI. Frozen installation and all six Dependabot tests passed.
+- 02c1bb9 updated both Cloudflare entry points. Both Wrangler dry runs bound DB to `easy-blogroll`. The Vercel production build script migrated a disposable PostgreSQL schema.
+- 4b3415a updated branding. Verified sign-in and the authenticated header at 1280×800 and 375×812. No horizontal clipping.
+- 9710e6e made migrations readable when the source directory has mode 0700. The unmodified repository Dockerfile built with Node 24.24.0 on Bookworm Slim. The default non-root user initialized a fresh PostgreSQL schema and served the branded login page (HTTP 200).
+- Independent review found no rename regressions. Plugin 369/369, server 169/169, integrated 538/538 with MySQL 8.4, PostgreSQL 17 and local Wrangler D1. No skips. Branch coverage 95.96% excluding test directories.
+- Existing deployments must check Worker names and D1 bindings before publishing. Replace the prior plugin dependency in the consuming Hexo site. No release or remote changes were made.
+
+- [x] RN-01 Move NexT plugin
+- [x] RN-02 Rename plugin and update metadata
+- [x] RN-03 Update root workspaces
+- [x] RN-04 Update plugin test script
+- [x] RN-05 Consolidate lockfiles
+- [x] RN-06 Check plugin paths and discovery
+- [x] RN-07 Generate a real NexT site
+- [x] RN-08 Rename server packages
+- [x] RN-09 Update deployment dependencies
+- [x] RN-10 Update Docker filters
+- [x] RN-11 Update CI filters
+- [x] RN-12 Migrate Dependabot detection and tests
+- [x] RN-13 Verify frozen install and package selection
+- [x] RN-14 Rename Worker and D1 defaults
+- [x] RN-15 Rename preview database
+- [x] RN-16 Update deployment assertions
+- [x] RN-17 Check both Cloudflare entry points
+- [x] RN-18 Verify Docker, Vercel and local D1
+- [x] RN-19 Rename admin header and titles
+- [x] RN-20 Check all login locales
+- [x] RN-21 Rename Passkey RP display name
+- [x] RN-22 Rename TOTP issuer
+- [x] RN-23 Test admin and authentication
+- [x] RN-24 Check desktop and mobile layout
+- [x] RN-25 Update root README
+- [x] RN-26 Update bilingual site branding
+- [x] RN-27 Update plugin installation guides
+- [x] RN-28 Check deployment guides
+- [x] RN-29 Update repository instructions
+- [x] RN-30 Update plugin agent path
+- [x] RN-31 Build docs and verify links
+- [x] RN-32 Scan for obsolete references
+- [x] RN-33 Verify frozen workspace install
+- [x] RN-34 Run package suites
+- [x] RN-35 Run integrated tests and check coverage
+- [x] RN-36 Review changes independently
+- [x] RN-37 Record acceptance results
+
 ## Neon connection URLs
 
 - [x] Verify hyphenated PostgreSQL schemas, strict channel binding and redacted warnings for unknown URL parameters. Local Vercel CLI 69.8.0 production migration and login passed against PostgreSQL 17 over TLS. Non-PLUS authentication was rejected. All 82 database and Vercel tests passed. Recheck the authentication hooks when upgrading pg.

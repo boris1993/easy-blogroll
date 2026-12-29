@@ -279,6 +279,7 @@ All routes in this section are relative to `/api/admin/v1`. The service initiali
 | `GET /totp/recovery-code` | No body | `200 {"recoveryCode":"…"}` |
 | `POST /totp/recovery-code` | `{"currentPassword":"…"}` | `200 {"recoveryCode":"…"}`. Replace the previous code. |
 
+The setup URI uses `Easy Blogroll` as its issuer.
 Use six-digit TOTP with a 30-second time step and HMAC-SHA-1 for authenticator app compatibility.
 Accept at most one step of clock drift in either direction and consume each accepted step once.
 A setup cannot replace an active enrollment (`409 TOTP_ALREADY_ENABLED`).
@@ -294,6 +295,7 @@ An invalid confirmation code returns `400 INVALID_TOTP`.
 
 All routes in this section are relative to `/api/admin/v1`.
 Successful WebAuthn options responses have the shape `{"flowId":"…","publicKey":{…}}`.
+For registration, `publicKey.rp.name` is `Easy Blogroll` and `publicKey.rp.id` is the service hostname.
 Use the WebAuthn JSON structures with unpadded base64url for binary fields.
 Flows expire after five minutes, are single-use, and bind to their purpose and initiating session (or browser for login).
 Verify the challenge, expected origin, RP ID, user verification and credential ownership.
